@@ -13,7 +13,7 @@ export async function GET() {
     const [users, shops] = await Promise.all([
       prisma.user.findMany({ select: userSelect, orderBy: { username: "asc" } }),
       prisma.shop.findMany({
-        select: { id: true, shopCode: true, nameEn: true, nameAr: true },
+        select: { id: true, shopCode: true, nameEn: true, nameAr: true, company: { select: { companySlot: true, nameEn: true, nameAr: true } } },
         orderBy: { shopCode: "asc" },
       }),
     ]);

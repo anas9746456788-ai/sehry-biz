@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { useLanguage } from "@/components/app-shell";
+import { PasswordInput } from "@/components/password-input";
 
 export default function LoginPage() {
-  const router = useRouter();
   const { language } = useLanguage();
   const ar = language === "ar";
   const [username, setUsername] = useState("");
@@ -28,8 +27,9 @@ export default function LoginPage() {
         setError(response.status === 401 || response.status === 400 ? "credentials" : "server");
         return;
       }
-      router.replace("/");
-      router.refresh();
+      // Start a fresh document request so the new cookie is used instead of a prefetched anonymous route.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/");
     } catch (error) {
       console.error("Login request failed:", error);
       setError("server");
@@ -51,12 +51,9 @@ export default function LoginPage() {
             onChange={(event) => setUsername(event.target.value)}
             className="mt-2 block w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground outline-brand-gold" />
         </label>
-        <label className="block text-sm font-medium">
-          {ar ? "كلمة المرور" : "Password"}
-          <input required type="password" autoComplete="current-password" value={password}
+        <PasswordInput label={ar ? "كلمة المرور" : "Password"} required autoComplete="current-password" value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="mt-2 block w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground outline-brand-gold" />
-        </label>
         {error && <p role="alert" className="text-sm text-status-danger">
           {error === "credentials"
             ? (ar ? "اسم المستخدم أو كلمة المرور غير صحيحة، أو الحساب غير نشط." : "Invalid credentials or inactive account.")

@@ -9,7 +9,8 @@ export async function proxy(request: NextRequest) {
   if (!session) return NextResponse.redirect(new URL("/login", request.url));
   if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/") ||
        request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/") ||
-       request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/")) &&
+       request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/") ||
+       request.nextUrl.pathname === "/shops" || request.nextUrl.pathname.startsWith("/shops/")) &&
       session.role !== "FULL_ACCESS_ADMIN") {
     return NextResponse.redirect(new URL("/", request.url));
   }

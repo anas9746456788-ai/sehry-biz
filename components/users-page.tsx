@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { PrintLayout } from "@/components/print-layout";
+import { PasswordInput } from "@/components/password-input";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import type { JsonSafe } from "@/lib/serialize";
 import type { UserRecord } from "@/lib/users";
 
 type User = JsonSafe<UserRecord>;
-type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string };
+type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; company: { companySlot: number; nameEn: string; nameAr: string } };
 type Form = {
   username: string;
   fullName: string;
@@ -179,10 +180,9 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
               <input required maxLength={150} className={inputClass} value={form.fullName}
                 onChange={(event) => setForm({ ...form, fullName: event.target.value })} />
             </label>
-            <label className="text-sm font-medium">{editing ? (ar ? "كلمة مرور جديدة (اختياري)" : "New password (optional)") : (ar ? "كلمة المرور" : "Password")}
-              <input required={!editing} minLength={8} type="password" autoComplete="new-password" className={inputClass} value={form.password}
+            <PasswordInput label={editing ? (ar ? "كلمة مرور جديدة (اختياري)" : "New password (optional)") : (ar ? "كلمة المرور" : "Password")}
+              required={!editing} minLength={8} autoComplete="new-password" className={inputClass} value={form.password}
                 onChange={(event) => setForm({ ...form, password: event.target.value })} />
-            </label>
             <label className="text-sm font-medium">{ar ? "الدور" : "Role"}
               <select className={inputClass} value={form.role} disabled={editing === currentUserId}
                 onChange={(event) => setForm({ ...form, role: event.target.value === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER", shopIds: [] })}>
@@ -205,12 +205,12 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
           {form.role === "SHOP_MANAGER" && <fieldset className="space-y-2 border-t border-border pt-4">
             <legend className="text-sm font-medium">{ar ? "الفروع المعينة" : "Assigned shops"}</legend>
             {shops.length === 0
-              ? <p className="text-sm text-muted">{ar ? "لا توجد فروع بعد — عيّنها بعد الخطوة 7." : "No shops created yet — assign after Step 7."}</p>
+              ? <p className="text-sm text-muted">{ar ? "لا توجد فروع بعد." : "No shops created yet."}</p>
               : shops.map((shop) => <label key={shop.id} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.shopIds.includes(shop.id)}
                   onChange={(event) => setForm({ ...form, shopIds: event.target.checked
                     ? [...form.shopIds, shop.id] : form.shopIds.filter((id) => id !== shop.id) })} />
-                {shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}
+                {shop.shopCode} — {ar ? shop.nameAr : shop.nameEn} — VAT {shop.company.companySlot} ({ar ? shop.company.nameAr : shop.company.nameEn})
               </label>)}
           </fieldset>}
           <div className="flex gap-2">

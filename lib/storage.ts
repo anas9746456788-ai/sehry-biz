@@ -62,7 +62,7 @@ export async function readUploadForm(request: Request): Promise<FormData> {
   }
 }
 
-export async function saveImage(file: File, folder: string): Promise<string> {
+export async function saveImage(file: File, folder: string, maxOutputBytes?: number): Promise<string> {
   const expectedFormat = mimeFormats[file.type];
   if (!expectedFormat) throw new ApiError(415, "INVALID_IMAGE_TYPE");
   if (file.size === 0 || file.size > MAX_IMAGE_BYTES) throw new ApiError(413, "FILE_TOO_LARGE");
@@ -74,9 +74,17 @@ export async function saveImage(file: File, folder: string): Promise<string> {
     if (metadata.format !== expectedFormat || (metadata.pages ?? 1) > 1) {
       throw new ApiError(415, "INVALID_IMAGE_TYPE");
     }
-    output = await image.rotate().resize({
-      width: 800, height: 800, fit: "inside", withoutEnlargement: true,
-    }).webp({ quality: 82 }).toBuffer();
+    const resized = (size: number, quality: number) => image.clone().rotate().resize({
+      width: size, height: size, fit: "inside", withoutEnlargement: true,
+    }).webp({ quality }).toBuffer();
+    output = await resized(800, 82);
+    if (maxOutputBytes && output.length > maxOutputBytes) {
+      for (const [size, quality] of [[800, 68], [800, 54], [800, 40], [600, 40], [450, 35]]) {
+        output = await resized(size, quality);
+        if (output.length <= maxOutputBytes) break;
+      }
+      if (output.length > maxOutputBytes) throw new ApiError(413, "FILE_TOO_LARGE");
+    }
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error instanceof Error) {

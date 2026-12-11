@@ -1,13 +1,21 @@
 import { connection } from "next/server";
 import { apiError, ApiError } from "@/lib/api";
 import { requireAuth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { readImage } from "@/lib/storage";
 
 export async function GET(_request: Request, context: { params: Promise<{ path: string[] }> }) {
   await connection();
   try {
-    await requireAuth();
+    const user = await requireAuth();
     const parts = (await context.params).path;
+    if (parts[0] === "shops" && user.role !== "FULL_ACCESS_ADMIN") {
+      const shop = await prisma.shop.findFirst({
+        where: { photoUrl: `/api/uploads/${parts.join("/")}`, userAssignments: { some: { userId: BigInt(user.id) } } },
+        select: { id: true },
+      });
+      if (!shop) throw new ApiError(404, "NOT_FOUND");
+    }
     const image = await readImage(parts);
     return new Response(new Uint8Array(image), {
       headers: {
