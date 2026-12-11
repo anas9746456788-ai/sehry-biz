@@ -189,6 +189,12 @@ body {
   }
 }
 
+@media screen {
+  .print-only {
+    display: none;
+  }
+}
+
 @media screen and (max-width: 640px) {
   .print-layout--a4 {
     width: 100%;

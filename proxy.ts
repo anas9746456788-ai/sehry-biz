@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { COOKIE_NAME, getSessionFromToken } from "@/lib/auth";
+
+export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/login") return NextResponse.next();
+
+  const session = await getSessionFromToken(request.cookies.get(COOKIE_NAME)?.value);
+  if (!session) return NextResponse.redirect(new URL("/login", request.url));
+  if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/")) &&
+      session.role !== "FULL_ACCESS_ADMIN") {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!api/|_next/|favicon.ico).*)"],
+};

@@ -14,13 +14,21 @@ Run the TypeScript-aware lint checks with:
 npm run lint
 ```
 
+## Authentication
+
+- Run `npx tsx prisma/seed.ts` to create the development `admin` account if it does not exist. Its initial password is `Admin@1234`; change it immediately. Re-running the seed never resets an existing account or password, and the development account is not created by the seed in production.
+- Set a unique `AUTH_SECRET` of at least 32 UTF-8 bytes before production. A fixed fallback is used only outside production. Production cookies require HTTPS. Keep secrets in environment configuration, not source control.
+- Sessions use an eight-hour signed, HTTP-only cookie. Authorization rechecks the user's current role and active status for every request; password resets also invalidate prior sessions. Logout removes the browser cookie, but a copied token remains valid until expiry or a password reset; durable per-session revocation requires a future session store.
+- Login does not currently have rate limiting. Configure reliable login throttling at the deployment edge before exposing the service publicly.
+- User removal is a soft deactivation. Managers are restricted to their assigned shops; an admin can manage assignments from Users. User reports are system-wide and omit a company header because they are not tied to a VAT company.
+
 ## Shared foundations
 
 - `lib/prisma.ts` exports the development-safe Prisma client singleton.
 - `lib/serialize.ts` provides `serializeForJson` and `jsonResponse` for BigInt, Prisma Decimal, and Date values in API responses. Use `jsonResponse` for JSON route-handler responses.
 - `components/app-shell.tsx` provides the English/Arabic language switch and updates document language and direction.
 - The shared header provides a persisted Light/Dark switch. Reuse semantic CSS variables and Tailwind theme tokens from `app/globals.css` for both modes.
-- `components/print-layout.tsx` provides a company-branded A4 or 80 mm thermal print layout. Pass the company names, VAT TRN, CR number, and optional logo.
+- `components/print-layout.tsx` provides an A4 or 80 mm thermal print layout. Pass company names, VAT TRN, CR number, and optional logo for company-linked documents; system-wide reports may omit the company.
 - `lib/exports.ts` provides `exportToPdf` (opens the browser print dialog for PDF output) and `exportToXlsx` (downloads a formatted workbook).
 
 Do not overwrite `prisma/schema.prisma`, upgrade Prisma, or rerun `create-next-app`.

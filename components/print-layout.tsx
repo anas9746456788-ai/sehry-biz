@@ -11,7 +11,7 @@ export type PrintCompany = {
 
 type PrintLayoutProps = {
   children: ReactNode;
-  company: PrintCompany;
+  company?: PrintCompany;
   format?: "a4" | "thermal";
   title: string;
 };
@@ -29,7 +29,7 @@ export function PrintLayout({
       aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}
     >
-      <header
+      {company && <header
         className="print-layout__company-header"
         style={{ borderBottomColor: "#C89B3C" }}
       >
@@ -59,7 +59,7 @@ export function PrintLayout({
             <dd>{company.crNumber}</dd>
           </div>
         </dl>
-      </header>
+      </header>}
       <h1 className="mb-6 text-xl font-bold">{title}</h1>
       {children}
     </article>

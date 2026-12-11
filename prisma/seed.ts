@@ -1,9 +1,10 @@
 import { PrismaClient } from '@prisma/client';
+import { hash } from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
   // 1. Roles
-  await prisma.role.upsert({
+  const adminRole = await prisma.role.upsert({
     where: { roleCode: 'FULL_ACCESS_ADMIN' },
     update: {},
     create: { roleCode: 'FULL_ACCESS_ADMIN', roleNameEn: 'Full Access Admin', roleNameAr: 'مدير النظام الكامل' },
@@ -13,6 +14,23 @@ async function main() {
     update: {},
     create: { roleCode: 'SHOP_MANAGER', roleNameEn: 'Shop Manager', roleNameAr: 'مدير الفرع' },
   });
+
+  const existingAdmin = await prisma.user.findUnique({ where: { username: 'admin' }, select: { id: true } });
+  if (!existingAdmin && process.env.NODE_ENV === 'production') {
+    throw new Error('The default development admin cannot be created in production.');
+  }
+  if (!existingAdmin) {
+    await prisma.user.upsert({
+      where: { username: 'admin' },
+      update: {},
+      create: {
+        username: 'admin',
+        fullName: 'System Administrator',
+        passwordHash: await hash('Admin@1234', 12),
+        roleId: adminRole.id,
+      },
+    });
+  }
 
   // 2. Bilingual Chart of Accounts (1000 - 6000)
   const accounts = [

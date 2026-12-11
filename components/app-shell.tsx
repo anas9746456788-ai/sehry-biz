@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import type { SessionUser } from "@/lib/auth";
 
 export type AppLanguage = "en" | "ar";
 type AppTheme = "light" | "dark";
@@ -25,12 +27,55 @@ export function useLanguage(): LanguageContextValue {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
   const [language, setLanguage] = useState<AppLanguage>("en");
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [logoutError, setLogoutError] = useState(false);
+  const initializedUser = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   }, [language]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/me", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (response.status === 401) {
+          initializedUser.current = null;
+          setUser(null);
+          return;
+        }
+        if (!response.ok) throw new Error(`Session request failed (${response.status}).`);
+        const session: SessionUser = await response.json();
+        setUser(session);
+        if (initializedUser.current !== session.id) {
+          initializedUser.current = session.id;
+          setLanguage(session.preferredLang);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) console.error("Unable to load session:", error);
+      });
+    return () => controller.abort();
+  }, [pathname]);
+
+  async function logout() {
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error(`Logout failed (${response.status}).`);
+      initializedUser.current = null;
+      setUser(null);
+      router.replace("/login");
+      router.refresh();
+    } catch (error) {
+      console.error("Unable to log out:", error);
+      setLogoutError(true);
+    }
+  }
 
   function toggleTheme() {
     const nextTheme: AppTheme =
@@ -48,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <LanguageContext.Provider value={{ language, setLanguage }}>
       <div className="flex min-h-screen flex-col">
         <header className="border-b border-brand-gold/40 bg-brand-navy text-white">
-          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
             <Link
               href="/"
               dir="ltr"
@@ -57,6 +102,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               Shehry_Biz
             </Link>
             <div className="flex items-center gap-3">
+              {user && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{user.fullName}</span>
+                  <span className="rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight">
+                    {user.role === "FULL_ACCESS_ADMIN"
+                      ? (language === "ar" ? "مدير النظام" : "Admin")
+                      : (language === "ar" ? "مدير الفرع" : "Shop Manager")}
+                  </span>
+                  <button type="button" onClick={logout} className="rounded px-2 py-1 hover:bg-brand-navy-hover">
+                    {language === "ar" ? "تسجيل الخروج" : "Logout"}
+                  </button>
+                </div>
+              )}
               <nav
                 aria-label={language === "ar" ? "اختيار اللغة" : "Language selection"}
                 className="flex rounded-lg border border-brand-gold/40 p-1"
@@ -126,10 +184,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </div>
+          {logoutError && <p role="alert" className="mx-auto max-w-7xl px-4 pb-2 text-sm text-status-danger">
+            {language === "ar" ? "تعذر تسجيل الخروج. حاول مرة أخرى." : "Could not log out. Please try again."}
+          </p>}
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 text-foreground sm:px-8">
-          {children}
-        </main>
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col md:flex-row">
+          {user?.role === "FULL_ACCESS_ADMIN" && (
+            <aside className="bg-brand-navy px-4 py-4 text-white md:w-48">
+              <nav aria-label={language === "ar" ? "التنقل" : "Navigation"}>
+                <Link href="/users" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "المستخدمون" : "Users"}
+                </Link>
+              </nav>
+            </aside>
+          )}
+          <main className="min-w-0 flex-1 px-4 py-8 text-foreground sm:px-8">
+            {children}
+          </main>
+        </div>
       </div>
     </LanguageContext.Provider>
   );
