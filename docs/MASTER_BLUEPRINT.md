@@ -23,6 +23,12 @@ You are a Senior Full-Stack ERP Architect and Engineer building **Shehry_Biz**, 
 5. **Universal "Detail View + Print Everything" Rule:** Every entity and transaction MUST have a Full Detail View (including zoomable attached photos/PDFs) plus **Print (A4 / Thermal where applicable)**, **Download PDF**, and **Export Excel (XLSX)** with the linked VAT Company Header (Logo, EN/AR Name, 15-digit VAT TRN, CR No).
 6. **Storage Target ($0/month Oracle Cloud Jeddah ARM64 VM):** Store uploads locally under `/storage/uploads` behind a clean adapter and auto-compress photos (WebP/JPEG, ~150–250 KB).
 
+## UI THEME & DARK MODE RULE
+- **Brand palette:** Reuse the semantic CSS variables and Tailwind tokens in `app/globals.css`: Primary Navy `#0B1F3A` / elevated Navy `#132F54`; Accent Gold `#C89B3C` / dark-mode highlight `#E0B85C`.
+- **Light mode:** Canvas `#F6F8FB`, surface `#FFFFFF`, text `#0F172A`, border `#E2E8F0`. **Dark mode:** Canvas `#071222`, surface `#0F213B`, text `#F1F5F9`, border `#1E3557`.
+- Use semantic status tokens for high-contrast success (emerald), warning (amber/orange), and danger (red) states in both themes. Do not introduce hardcoded light-only colors in new UI; reuse the semantic tokens and support both themes.
+- Preserve the shared Light/Dark switcher and its persisted preference in future layout work. **Print protection:** All `PrintLayout` output must force a white `#FFFFFF` background, dark navy/black text (`#0B1F3A` / `#000000`), and subtle gold dividers regardless of screen theme.
+
 ## REMAINING MICRO-STEPS ROADMAP (STEPS 3 TO 24)
 - **Step 3:** Create `lib/prisma.ts`, BigInt/Decimal JSON serializer, Bilingual (EN LTR / AR RTL) Layout Shell (`Shehry_Biz`), Reusable `PrintLayout` (Company Header, A4/Thermal CSS), and PDF/Excel export helpers.
 - **Step 4:** Authentication (Login/Logout, encrypted cookies/sessions), Strict RBAC Middleware, initial Admin seed user, and User Management CRUD + Shop Assignments.

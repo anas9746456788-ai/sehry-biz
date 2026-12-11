@@ -27,8 +27,12 @@ export function PrintLayout({
       className={`print-layout print-layout--${format}`}
       data-print-layout
       aria-label={title}
+      style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}
     >
-      <header className="print-layout__company-header">
+      <header
+        className="print-layout__company-header"
+        style={{ borderBottomColor: "#C89B3C" }}
+      >
         {company.logoUrl ? (
           <Image
             src={company.logoUrl}

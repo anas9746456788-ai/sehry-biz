@@ -8,13 +8,13 @@ export default function Home() {
 
   return (
     <section className="mx-auto max-w-3xl py-16 text-center sm:py-24">
-      <p className="mb-4 text-sm font-semibold uppercase tracking-[0.18em] text-[var(--brand)]">
+      <p className="mb-4 text-sm font-semibold uppercase tracking-[0.18em] text-brand-gold">
         {isArabic ? "منصة تشغيل الأعمال" : "Business operations platform"}
       </p>
       <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
         {isArabic ? "مرحبًا بك في شهري للأعمال" : "Welcome to Shehry_Biz"}
       </h1>
-      <p className="mx-auto mt-5 max-w-xl text-lg leading-8 text-slate-600">
+      <p className="mx-auto mt-5 max-w-xl text-lg leading-8 text-muted">
         {isArabic
           ? "منصة موحدة لإدارة التجزئة والعمليات، باللغتين العربية والإنجليزية."
           : "A bilingual workspace for retail and operations, built for English and Arabic."}
