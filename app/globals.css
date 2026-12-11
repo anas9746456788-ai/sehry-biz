@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --background: #f5f7f6;
+  --foreground: #17211f;
+  --brand: #0e6255;
 }
 
 @theme inline {
@@ -12,15 +14,129 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  min-height: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+.print-layout {
+  box-sizing: border-box;
+  margin: 2rem auto;
+  background: #fff;
+  color: #111;
+}
+
+.print-layout--a4 {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 12mm;
+}
+
+.print-layout--thermal {
+  width: 80mm;
+  padding: 4mm;
+  font-size: 0.875rem;
+}
+
+.print-layout__company-header {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem;
+  align-items: center;
+  border-bottom: 1px solid #bbb;
+  padding-bottom: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.print-layout__company-logo {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+}
+
+.print-layout__company-names p {
+  margin: 0.25rem 0;
+  font-weight: 700;
+}
+
+.print-layout__company-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.print-layout__company-details div {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.print-layout__company-details dt {
+  font-weight: 700;
+}
+
+.print-layout__company-details dd {
+  margin: 0;
+}
+
+@page a4 {
+  size: A4;
+  margin: 0;
+}
+
+@page thermal {
+  size: 80mm auto;
+  margin: 0;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  [data-print-layout],
+  [data-print-layout] * {
+    visibility: visible !important;
+  }
+
+  [data-print-layout] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    margin: 0;
+    box-shadow: none;
+  }
+
+  [data-print-layout].print-layout--a4 {
+    page: a4;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 12mm;
+  }
+
+  [data-print-layout].print-layout--thermal {
+    page: thermal;
+    width: 80mm;
+    min-height: 0;
+    padding: 4mm;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .print-layout--a4 {
+    width: 100%;
+    min-height: 0;
+    padding: 1rem;
+  }
 }

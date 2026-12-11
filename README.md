@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shehry_Biz
 
-## Getting Started
+A bilingual English/Arabic retail and operations ERP built with Next.js, TypeScript, PostgreSQL, and Prisma.
 
-First, run the development server:
+## Development
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Run the TypeScript-aware lint checks with:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Shared foundations
 
-## Learn More
+- `lib/prisma.ts` exports the development-safe Prisma client singleton.
+- `lib/serialize.ts` provides `serializeForJson` and `jsonResponse` for BigInt, Prisma Decimal, and Date values in API responses. Use `jsonResponse` for JSON route-handler responses.
+- `components/app-shell.tsx` provides the English/Arabic language switch and updates document language and direction.
+- `components/print-layout.tsx` provides a company-branded A4 or 80 mm thermal print layout. Pass the company names, VAT TRN, CR number, and optional logo.
+- `lib/exports.ts` provides `exportToPdf` (opens the browser print dialog for PDF output) and `exportToXlsx` (downloads a formatted workbook).
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Do not overwrite `prisma/schema.prisma`, upgrade Prisma, or rerun `create-next-app`.
