@@ -1,0 +1,709 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. 2 VAT COMPANIES & RBAC USERS
+// ==========================================
+model Company {
+  id                BigInt   @id @default(autoincrement())
+  companySlot       Int      @unique @map("company_slot") // Strictly 1 or 2
+  companyCode       String   @unique @map("company_code") @db.VarChar(20)
+  nameEn            String   @map("name_en") @db.VarChar(200)
+  nameAr            String   @map("name_ar") @db.VarChar(200)
+  vatTrn            String   @unique @map("vat_trn") @db.Char(15)
+  crNumber          String   @unique @map("cr_number") @db.VarChar(30)
+  mhrsdFileNo       String?  @map("mhrsd_file_no") @db.VarChar(50)
+  gosiRegNo         String?  @map("gosi_reg_no") @db.VarChar(50)
+  logoUrl           String?  @map("logo_url")
+  nationalAddressEn String?  @map("national_address_en")
+  nationalAddressAr String?  @map("national_address_ar")
+  zatcaCsid         String?  @map("zatca_csid") // Reserved for future ZATCA Phase 2
+  status            String   @default("ACTIVE") @db.VarChar(20)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  shops             Shop[]
+  vehicles          Vehicle[]
+  cardMdrRates      CardMdrRate[]
+  dailyPosSales     DailyPosSale[]
+  purchaseBills     PurchaseBill[]
+  companyExpenses   CompanyExpense[]
+  payrollRuns       PayrollRun[]
+  journalEntries    JournalEntry[]
+  idCardTemplates   IdCardTemplate[]
+
+  @@map("companies")
+}
+
+model Role {
+  id         BigInt @id @default(autoincrement())
+  roleCode   String @unique @map("role_code") @db.VarChar(50) // FULL_ACCESS_ADMIN, SHOP_MANAGER
+  roleNameEn String @map("role_name_en") @db.VarChar(100)
+  roleNameAr String @map("role_name_ar") @db.VarChar(100)
+  users      User[]
+
+  @@map("roles")
+}
+
+model User {
+  id            BigInt    @id @default(autoincrement())
+  empId         BigInt?   @map("emp_id")
+  username      String    @unique @db.VarChar(100)
+  passwordHash  String    @map("password_hash")
+  fullName      String    @map("full_name") @db.VarChar(150)
+  roleId        BigInt    @map("role_id")
+  preferredLang String    @default("en") @map("preferred_lang") @db.VarChar(5)
+  isActive      Boolean   @default(true) @map("is_active")
+  lastLoginAt   DateTime? @map("last_login_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  role            Role                 @relation(fields: [roleId], references: [id])
+  shopAssignments UserShopAssignment[]
+
+  @@map("users")
+}
+
+// ==========================================
+// 2. DYNAMIC LOOKUPS & CHART OF ACCOUNTS
+// ==========================================
+model ShopCategory {
+  id       BigInt  @id @default(autoincrement())
+  nameEn   String  @unique @map("name_en") @db.VarChar(100)
+  nameAr   String  @map("name_ar") @db.VarChar(100)
+  isActive Boolean @default(true) @map("is_active")
+  shops    Shop[]
+
+  @@map("shop_categories")
+}
+
+model JobPosition {
+  id        BigInt     @id @default(autoincrement())
+  nameEn    String     @unique @map("name_en") @db.VarChar(100)
+  nameAr    String     @map("name_ar") @db.VarChar(100)
+  isActive  Boolean    @default(true) @map("is_active")
+  employees Employee[]
+
+  @@map("job_positions")
+}
+
+model Department {
+  id        BigInt     @id @default(autoincrement())
+  nameEn    String     @unique @map("name_en") @db.VarChar(100)
+  nameAr    String     @map("name_ar") @db.VarChar(100)
+  isActive  Boolean    @default(true) @map("is_active")
+  employees Employee[]
+
+  @@map("departments")
+}
+
+model Nationality {
+  id        BigInt     @id @default(autoincrement())
+  nameEn    String     @unique @map("name_en") @db.VarChar(100)
+  nameAr    String     @map("name_ar") @db.VarChar(100)
+  isoCode   String?    @map("iso_code") @db.VarChar(5)
+  employees Employee[]
+
+  @@map("nationalities")
+}
+
+model Bank {
+  id          BigInt     @id @default(autoincrement())
+  nameEn      String     @unique @map("name_en") @db.VarChar(150)
+  nameAr      String     @map("name_ar") @db.VarChar(150)
+  wpsBankCode String?    @map("wps_bank_code") @db.VarChar(20)
+  employees   Employee[]
+  partners    Partner[]
+
+  @@map("banks")
+}
+
+model ChartOfAccount {
+  id              BigInt             @id @default(autoincrement())
+  accountCode     String             @unique @map("account_code") @db.VarChar(20)
+  nameEn          String             @map("name_en") @db.VarChar(150)
+  nameAr          String             @map("name_ar") @db.VarChar(150)
+  accountType     String             @map("account_type") @db.VarChar(20) // ASSET, LIABILITY, EQUITY, REVENUE, COGS, EXPENSE
+  isSystemAccount Boolean            @default(false) @map("is_system_account")
+  isActive        Boolean            @default(true) @map("is_active")
+  expenseCats     ExpenseCategory[]
+  journalLines    JournalEntryLine[]
+
+  @@map("chart_of_accounts")
+}
+
+model ExpenseCategory {
+  id           BigInt           @id @default(autoincrement())
+  nameEn       String           @unique @map("name_en") @db.VarChar(120)
+  nameAr       String           @map("name_ar") @db.VarChar(120)
+  coaAccountId BigInt           @map("coa_account_id")
+  isActive     Boolean          @default(true) @map("is_active")
+  coaAccount   ChartOfAccount   @relation(fields: [coaAccountId], references: [id])
+  expenses     CompanyExpense[]
+  budgets      ShopBudget[]
+
+  @@map("expense_categories")
+}
+
+// ==========================================
+// 3. SHOPS, BUDGETS, EMPLOYEES & VEHICLES
+// ==========================================
+model Shop {
+  id             BigInt   @id @default(autoincrement())
+  shopCode       String   @unique @map("shop_code") @db.VarChar(20) // SHP-0001
+  companyId      BigInt   @map("company_id")
+  nameEn         String   @map("name_en") @db.VarChar(200)
+  nameAr         String   @map("name_ar") @db.VarChar(200)
+  categoryId     BigInt   @map("category_id")
+  photoUrl       String?  @map("photo_url")
+  googleMapUrl   String?  @map("google_map_url")
+  latitude       Decimal? @db.Decimal(10, 7)
+  longitude      Decimal? @db.Decimal(10, 7)
+  settlementType String   @map("settlement_type") @db.VarChar(30) // OWN_STORE, PARTNER_FIXED_PAYOUT, VARIABLE_ASSET_RECEIPT
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  company         Company              @relation(fields: [companyId], references: [id])
+  category        ShopCategory         @relation(fields: [categoryId], references: [id])
+  userAssignments UserShopAssignment[]
+  employees       Employee[]
+  vehicles        Vehicle[]
+  posSales        DailyPosSale[]
+  purchaseBills   PurchaseBill[]
+  expenses        CompanyExpense[]
+  budgets         ShopBudget[]
+  partnerLinks    PartnerShopLink[]
+
+  @@map("shops")
+}
+
+model UserShopAssignment {
+  id         BigInt   @id @default(autoincrement())
+  userId     BigInt   @map("user_id")
+  shopId     BigInt   @map("shop_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, shopId])
+  @@map("user_shop_assignments")
+}
+
+model ShopBudget {
+  id                BigInt   @id @default(autoincrement())
+  companyId         BigInt   @map("company_id")
+  shopId            BigInt   @map("shop_id")
+  expenseCategoryId BigInt   @map("expense_category_id")
+  budgetMonth       DateTime @map("budget_month") @db.Date
+  plannedAmount     Decimal  @default(0.00) @map("planned_amount") @db.Decimal(15, 2)
+
+  shop            Shop            @relation(fields: [shopId], references: [id])
+  expenseCategory ExpenseCategory @relation(fields: [expenseCategoryId], references: [id])
+
+  @@unique([shopId, expenseCategoryId, budgetMonth])
+  @@map("shop_budgets")
+}
+
+model Employee {
+  id                 BigInt    @id @default(autoincrement())
+  empCode            String    @unique @map("emp_code") @db.VarChar(20) // EMP-0001
+  shopId             BigInt    @map("shop_id")
+  nameEn             String    @map("name_en") @db.VarChar(200)
+  nameAr             String    @map("name_ar") @db.VarChar(200)
+  nationalityId      BigInt    @map("nationality_id")
+  jobPositionId      BigInt    @map("job_position_id")
+  departmentId       BigInt?   @map("department_id")
+  email              String?   @db.VarChar(150)
+  phoneCode          String    @default("+966") @map("phone_code") @db.VarChar(10)
+  phone              String    @db.VarChar(25)
+  passportAddress    String?   @map("passport_address")
+  passportZipCode    String?   @map("passport_zip_code") @db.VarChar(20)
+
+  // Cropped Docs & Expiries
+  photoUrl           String?   @map("photo_url")        // 35x45mm (700x900px)
+  nationalIdNo       String?   @unique @map("national_id_no") @db.VarChar(20)
+  saudiIdImgUrl      String?   @map("saudi_id_img_url") // 85.6x54mm (1011x638px)
+  saudiIdExp         DateTime? @map("saudi_id_exp") @db.Date
+  baladiyaImgUrl     String?   @map("baladiya_img_url") // 85.6x54mm (1011x638px)
+  baladiyaExp        DateTime? @map("baladiya_exp") @db.Date
+  passportNo         String?   @map("passport_no") @db.VarChar(30)
+  passportImgUrl     String?   @map("passport_img_url") // 125x88mm (1476x1039px)
+  passportExp        DateTime? @map("passport_exp") @db.Date
+
+  // Bank & Contract
+  bankId             BigInt?   @map("bank_id")
+  bankIban           String?   @map("bank_iban") @db.VarChar(34)
+  paymentMethod      String    @default("WPS_BANK") @map("payment_method") @db.VarChar(20)
+  contractType       String    @default("FIXED_TERM") @map("contract_type") @db.VarChar(20)
+
+  // External Staff & Care Of
+  isExternal         Boolean   @default(false) @map("is_external")
+  extEmployerName    String?   @map("ext_employer_name") @db.VarChar(200)
+  extEmployerPhone   String?   @map("ext_employer_phone") @db.VarChar(30)
+  careOfDetails      String?   @map("care_of_details") @db.VarChar(250)
+  careOfPhone        String?   @map("care_of_phone") @db.VarChar(30)
+
+  // Salary Breakdown (Strictly Admin Only)
+  basicSalary        Decimal   @default(0.00) @map("basic_salary") @db.Decimal(15, 2)
+  housingAllowance   Decimal   @default(0.00) @map("housing_allowance") @db.Decimal(15, 2)
+  transportAllowance Decimal   @default(0.00) @map("transport_allowance") @db.Decimal(15, 2)
+  otherAllowances    Decimal   @default(0.00) @map("other_allowances") @db.Decimal(15, 2)
+  gosiApplicable     Boolean   @default(true) @map("gosi_applicable")
+
+  // Approval & Status
+  approvalStatus     String    @default("PENDING_ADMIN_APPROVAL") @map("approval_status") @db.VarChar(30)
+  rejectionReason    String?   @map("rejection_reason")
+  submittedBy        BigInt    @map("submitted_by")
+  approvedBy         BigInt?   @map("approved_by")
+  approvedAt         DateTime? @map("approved_at")
+  employmentStatus   String    @default("ACTIVE") @map("employment_status") @db.VarChar(20)
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  shop        Shop                @relation(fields: [shopId], references: [id])
+  nationality Nationality         @relation(fields: [nationalityId], references: [id])
+  jobPosition JobPosition         @relation(fields: [jobPositionId], references: [id])
+  department  Department?         @relation(fields: [departmentId], references: [id])
+  bank        Bank?               @relation(fields: [bankId], references: [id])
+  vehicles    Vehicle[]
+  leaves      EmployeeLeave[]
+  advances    SalaryAdvance[]
+  salarySlips SalarySlip[]
+  idCardLogs  EmployeeIdCardLog[]
+
+  @@map("employees")
+}
+
+model EmployeeTransfer {
+  id            BigInt   @id @default(autoincrement())
+  empId         BigInt   @map("emp_id")
+  fromShopId    BigInt?  @map("from_shop_id")
+  toShopId      BigInt?  @map("to_shop_id")
+  oldStatus     String?  @map("old_status") @db.VarChar(20)
+  newStatus     String?  @map("new_status") @db.VarChar(20)
+  effectiveDate DateTime @default(now()) @map("effective_date") @db.Date
+  changedBy     BigInt   @map("changed_by")
+  remarks       String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("employee_transfers")
+}
+
+model Vehicle {
+  id                  BigInt    @id @default(autoincrement())
+  vehicleCode         String    @unique @map("vehicle_code") @db.VarChar(20) // VEH-0001
+  companyId           BigInt    @map("company_id")
+  shopId              BigInt?   @map("shop_id")
+  driverEmpId         BigInt?   @map("driver_emp_id")
+  numberPlateEn       String    @unique @map("number_plate_en") @db.VarChar(40)
+  numberPlateAr       String    @map("number_plate_ar") @db.VarChar(40)
+  istimaraDocUrl      String?   @map("istimara_doc_url")
+  istimaraExp         DateTime? @map("istimara_exp") @db.Date
+  tameenDocUrl        String?   @map("tameen_doc_url")
+  tameenExp           DateTime? @map("tameen_exp") @db.Date
+  fahasDocUrl         String?   @map("fahas_doc_url")
+  fahasExp            DateTime? @map("fahas_exp") @db.Date
+  operatingCardDocUrl String?   @map("operating_card_doc_url")
+  operatingCardExp    DateTime? @map("operating_card_exp") @db.Date
+  status              String    @default("ACTIVE") @db.VarChar(20)
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  company Company   @relation(fields: [companyId], references: [id])
+  shop    Shop?     @relation(fields: [shopId], references: [id])
+  driver  Employee? @relation(fields: [driverEmpId], references: [id])
+
+  @@map("vehicles")
+}
+
+// ==========================================
+// 4. POS SALES, PURCHASE BILLS (+ PHOTO), EXPENSES & PARTNERS
+// ==========================================
+model CardMdrRate {
+  id             BigInt   @id @default(autoincrement())
+  companyId      BigInt   @map("company_id")
+  cardType       String   @map("card_type") @db.VarChar(20) // MADA, VISA, MASTERCARD, AMEX, OTHER
+  defaultRatePct Decimal  @map("default_rate_pct") @db.Decimal(6, 3)
+  vatPct         Decimal  @default(15.00) @map("vat_pct") @db.Decimal(5, 2)
+  effectiveFrom  DateTime @default(now()) @map("effective_from") @db.Date
+  company        Company  @relation(fields: [companyId], references: [id])
+
+  @@map("card_mdr_rates")
+}
+
+model DailyPosSale {
+  id             BigInt   @id @default(autoincrement())
+  companyId      BigInt   @map("company_id")
+  shopId         BigInt   @map("shop_id")
+  saleDate       DateTime @map("sale_date") @db.Date
+  cashAmt        Decimal  @default(0.00) @map("cash_amt") @db.Decimal(15, 2)
+  madaGross      Decimal  @default(0.00) @map("mada_gross") @db.Decimal(15, 2)
+  madaRatePct    Decimal  @default(0.000) @map("mada_rate_pct") @db.Decimal(6, 3)
+  visaGross      Decimal  @default(0.00) @map("visa_gross") @db.Decimal(15, 2)
+  visaRatePct    Decimal  @default(0.000) @map("visa_rate_pct") @db.Decimal(6, 3)
+  mcGross        Decimal  @default(0.00) @map("mc_gross") @db.Decimal(15, 2)
+  mcRatePct      Decimal  @default(0.000) @map("mc_rate_pct") @db.Decimal(6, 3)
+  amexGross      Decimal  @default(0.00) @map("amex_gross") @db.Decimal(15, 2)
+  amexRatePct    Decimal  @default(0.000) @map("amex_rate_pct") @db.Decimal(6, 3)
+  otherCardGross Decimal  @default(0.00) @map("other_card_gross") @db.Decimal(15, 2)
+  otherRatePct   Decimal  @default(0.000) @map("other_rate_pct") @db.Decimal(6, 3)
+  totalGross     Decimal  @map("total_gross") @db.Decimal(15, 2)
+  outputVat      Decimal  @map("output_vat") @db.Decimal(15, 2)
+  totalMdrFee    Decimal  @default(0.00) @map("total_mdr_fee") @db.Decimal(15, 2)
+  mdrInputVat    Decimal  @default(0.00) @map("mdr_input_vat") @db.Decimal(15, 2)
+  netSettlement  Decimal  @map("net_settlement") @db.Decimal(15, 2)
+  zReportPdfUrl  String?  @map("z_report_pdf_url")
+  isLocked       Boolean  @default(false) @map("is_locked")
+  postedBy       BigInt   @map("posted_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  company Company @relation(fields: [companyId], references: [id])
+  shop    Shop    @relation(fields: [shopId], references: [id])
+
+  @@unique([shopId, saleDate])
+  @@map("daily_pos_sales")
+}
+
+model Supplier {
+  id         BigInt         @id @default(autoincrement())
+  nameEn     String         @map("name_en") @db.VarChar(200)
+  nameAr     String?        @map("name_ar") @db.VarChar(200)
+  vatTrn     String         @unique @map("vat_trn") @db.Char(15)
+  phone      String?        @db.VarChar(30)
+  email      String?        @db.VarChar(150)
+  address    String?
+  creditDays Int            @default(0) @map("credit_days")
+  status     String         @default("ACTIVE") @db.VarChar(20)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  bills      PurchaseBill[]
+
+  @@map("suppliers")
+}
+
+model PurchaseBill {
+  id             BigInt    @id @default(autoincrement())
+  companyId      BigInt    @map("company_id")
+  shopId         BigInt    @map("shop_id")
+  supplierId     BigInt    @map("supplier_id")
+  qrRawTlv       String?   @map("qr_raw_tlv")      // Scanned via Live Camera Only
+  billPhotoUrl   String?   @map("bill_photo_url")  // Physical Paper Bill Photo Attachment
+  billNumber     String    @map("bill_number") @db.VarChar(80)
+  billDate       DateTime  @map("bill_date") @db.Date
+  dueDate        DateTime? @map("due_date") @db.Date
+  salesPerson    String?   @map("sales_person") @db.VarChar(120)
+  supervisor     String?   @db.VarChar(120)
+  amountExclTax  Decimal   @map("amount_excl_tax") @db.Decimal(15, 2)
+  taxAmount      Decimal   @map("tax_amount") @db.Decimal(15, 2)
+  totalAmount    Decimal   @map("total_amount") @db.Decimal(15, 2)
+  paymentMethod  String    @map("payment_method") @db.VarChar(20) // CASH, CARD, TRANSFER, CREDIT
+  paidAmount     Decimal   @default(0.00) @map("paid_amount") @db.Decimal(15, 2)
+  balanceDue     Decimal   @default(0.00) @map("balance_due") @db.Decimal(15, 2)
+  paymentStatus  String    @default("PAID") @map("payment_status") @db.VarChar(20)
+  isLocked       Boolean   @default(false) @map("is_locked")
+  reversedBillId BigInt?   @map("reversed_bill_id")
+  createdBy      BigInt    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  company  Company           @relation(fields: [companyId], references: [id])
+  shop     Shop              @relation(fields: [shopId], references: [id])
+  supplier Supplier          @relation(fields: [supplierId], references: [id])
+  payments SupplierPayment[]
+
+  @@unique([supplierId, billNumber, companyId])
+  @@map("purchase_bills")
+}
+
+model SupplierPayment {
+  id             BigInt       @id @default(autoincrement())
+  companyId      BigInt       @map("company_id")
+  supplierId     BigInt       @map("supplier_id")
+  purchaseBillId BigInt       @map("purchase_bill_id")
+  paymentDate    DateTime     @map("payment_date") @db.Date
+  amountPaid     Decimal      @map("amount_paid") @db.Decimal(15, 2)
+  paymentMethod  String       @map("payment_method") @db.VarChar(20)
+  refNo          String?      @map("ref_no") @db.VarChar(100)
+  createdBy      BigInt       @map("created_by")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  bill           PurchaseBill @relation(fields: [purchaseBillId], references: [id])
+
+  @@map("supplier_payments")
+}
+
+model CompanyExpense {
+  id            BigInt          @id @default(autoincrement())
+  expenseCode   String          @unique @map("expense_code") @db.VarChar(20) // EXP-0001
+  companyId     BigInt          @map("company_id")
+  shopId        BigInt?         @map("shop_id") // Null = Head Office
+  categoryId    BigInt          @map("category_id")
+  empId         BigInt?         @map("emp_id")
+  vehicleId     BigInt?         @map("vehicle_id")
+  refNo         String?         @map("ref_no") @db.VarChar(100)
+  receiptUrl    String?         @map("receipt_url")
+  expenseDate   DateTime        @map("expense_date") @db.Date
+  amountExclVat Decimal         @map("amount_excl_vat") @db.Decimal(15, 2)
+  vatAmount     Decimal         @default(0.00) @map("vat_amount") @db.Decimal(15, 2)
+  totalAmount   Decimal         @map("total_amount") @db.Decimal(15, 2)
+  paymentMethod String          @map("payment_method") @db.VarChar(20)
+  paidBy        String?         @map("paid_by") @db.VarChar(120)
+  remarks       String?
+  isLocked      Boolean         @default(false) @map("is_locked")
+  createdBy     BigInt          @map("created_by")
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  company  Company         @relation(fields: [companyId], references: [id])
+  shop     Shop?           @relation(fields: [shopId], references: [id])
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  @@map("company_expenses")
+}
+
+model Partner {
+  id           BigInt            @id @default(autoincrement())
+  partnerCode  String            @unique @map("partner_code") @db.VarChar(20) // PRT-0001
+  nameEn       String            @map("name_en") @db.VarChar(200)
+  nameAr       String            @map("name_ar") @db.VarChar(200)
+  nationalIdNo String?           @map("national_id_no") @db.VarChar(20)
+  phoneCode    String            @default("+966") @map("phone_code") @db.VarChar(10)
+  phone        String            @db.VarChar(25)
+  email        String?           @db.VarChar(150)
+  address      String?
+  bankId       BigInt?           @map("bank_id")
+  bankIban     String?           @map("bank_iban") @db.VarChar(34)
+  status       String            @default("ACTIVE") @db.VarChar(20)
+  notes        String?
+  createdAt    DateTime          @default(now()) @map("created_at")
+  bank         Bank?             @relation(fields: [bankId], references: [id])
+  shopLinks    PartnerShopLink[]
+
+  @@map("partners")
+}
+
+model PartnerShopLink {
+  id                 BigInt  @id @default(autoincrement())
+  partnerId          BigInt  @map("partner_id")
+  shopId             BigInt  @map("shop_id")
+  settlementType     String  @map("settlement_type") @db.VarChar(30) // FIXED_PAYOUT, VARIABLE_ASSET_RECEIPT
+  monthlyFixedAmount Decimal @default(0.00) @map("monthly_fixed_amount") @db.Decimal(15, 2)
+  isActive           Boolean @default(true) @map("is_active")
+
+  partner Partner @relation(fields: [partnerId], references: [id])
+  shop    Shop    @relation(fields: [shopId], references: [id])
+
+  @@unique([partnerId, shopId])
+  @@map("partner_shop_links")
+}
+
+model PartnerTransaction {
+  id            BigInt   @id @default(autoincrement())
+  companyId     BigInt   @map("company_id")
+  partnerId     BigInt   @map("partner_id")
+  shopId        BigInt   @map("shop_id")
+  txnType       String   @map("txn_type") @db.VarChar(30)
+  txnMonth      DateTime @map("txn_month") @db.Date
+  txnDate       DateTime @map("txn_date") @db.Date
+  amount        Decimal  @db.Decimal(15, 2)
+  paymentMethod String   @map("payment_method") @db.VarChar(20)
+  refNo         String?  @map("ref_no") @db.VarChar(100)
+  remarks       String?
+  createdBy     BigInt   @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("partner_transactions")
+}
+
+// ==========================================
+// 5. LEAVE, ADVANCE LEDGER & WPS/GOSI PAYROLL
+// ==========================================
+model EmployeeLeave {
+  id              BigInt   @id @default(autoincrement())
+  empId           BigInt   @map("emp_id")
+  shopId          BigInt   @map("shop_id")
+  leaveDate       DateTime @map("leave_date") @db.Date
+  leaveType       String   @map("leave_type") @db.VarChar(15) // PAID, UNPAID
+  deductionAmount Decimal  @default(0.00) @map("deduction_amount") @db.Decimal(15, 2)
+  remarks         String?
+  createdBy       BigInt   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  employee        Employee @relation(fields: [empId], references: [id])
+
+  @@unique([empId, leaveDate])
+  @@map("employee_leaves")
+}
+
+model SalaryAdvance {
+  id               BigInt   @id @default(autoincrement())
+  companyId        BigInt   @map("company_id")
+  empId            BigInt   @map("emp_id")
+  shopId           BigInt   @map("shop_id")
+  advanceDate      DateTime @map("advance_date") @db.Date
+  totalAmount      Decimal  @map("total_amount") @db.Decimal(15, 2)
+  monthlyDeduction Decimal  @default(0.00) @map("monthly_deduction") @db.Decimal(15, 2)
+  remainingBalance Decimal  @map("remaining_balance") @db.Decimal(15, 2)
+  status           String   @default("OPEN") @db.VarChar(20)
+  remarks          String?
+  createdBy        BigInt   @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  employee         Employee @relation(fields: [empId], references: [id])
+
+  @@map("salary_advances")
+}
+
+model PayrollRun {
+  id          BigInt       @id @default(autoincrement())
+  companyId   BigInt       @map("company_id")
+  payMonth    DateTime     @map("pay_month") @db.Date
+  payDate     DateTime     @map("pay_date") @db.Date
+  status      String       @default("DRAFT") @db.VarChar(20)
+  preparedBy  BigInt       @map("prepared_by")
+  approvedBy  BigInt?      @map("approved_by")
+  approvedAt  DateTime?    @map("approved_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  company     Company      @relation(fields: [companyId], references: [id])
+  salarySlips SalarySlip[]
+
+  @@unique([companyId, payMonth])
+  @@map("payroll_runs")
+}
+
+model SalarySlip {
+  id                       BigInt     @id @default(autoincrement())
+  slipNo                   String     @unique @map("slip_no") @db.VarChar(30) // SLIP-2026-0001
+  payrollRunId             BigInt     @map("payroll_run_id")
+  companyId                BigInt     @map("company_id")
+  empId                    BigInt     @map("emp_id")
+  shopId                   BigInt     @map("shop_id")
+  basicSalary              Decimal    @default(0.00) @map("basic_salary") @db.Decimal(15, 2)
+  housingAllowance         Decimal    @default(0.00) @map("housing_allowance") @db.Decimal(15, 2)
+  transportAllowance       Decimal    @default(0.00) @map("transport_allowance") @db.Decimal(15, 2)
+  otherAllowances          Decimal    @default(0.00) @map("other_allowances") @db.Decimal(15, 2)
+  overtimePay              Decimal    @default(0.00) @map("overtime_pay") @db.Decimal(15, 2)
+  grossSalary              Decimal    @default(0.00) @map("gross_salary") @db.Decimal(15, 2)
+  gosiDeduction            Decimal    @default(0.00) @map("gosi_deduction") @db.Decimal(15, 2)
+  unpaidLeaveDeduction     Decimal    @default(0.00) @map("unpaid_leave_deduction") @db.Decimal(15, 2)
+  advanceDeduction         Decimal    @default(0.00) @map("advance_deduction") @db.Decimal(15, 2)
+  statutoryDeductionArt91  Decimal    @default(0.00) @map("statutory_deduction_art91") @db.Decimal(15, 2)
+  otherDeductions          Decimal    @default(0.00) @map("other_deductions") @db.Decimal(15, 2)
+  totalDeductions          Decimal    @default(0.00) @map("total_deductions") @db.Decimal(15, 2)
+  netSalary                Decimal    @default(0.00) @map("net_salary") @db.Decimal(15, 2)
+  remainingAdvanceSnapshot Decimal    @default(0.00) @map("remaining_advance_snapshot") @db.Decimal(15, 2)
+  amountInWordsEn          String?    @map("amount_in_words_en")
+  amountInWordsAr          String?    @map("amount_in_words_ar")
+  paymentMethod            String     @map("payment_method") @db.VarChar(20)
+  extEmployerSnapshot      String?    @map("ext_employer_snapshot") @db.VarChar(250)
+  careOfSnapshot           String?    @map("care_of_snapshot") @db.VarChar(250)
+  slipPdfUrl               String?    @map("slip_pdf_url")
+  payrollRun               PayrollRun @relation(fields: [payrollRunId], references: [id])
+  employee                 Employee   @relation(fields: [empId], references: [id])
+
+  @@unique([payrollRunId, empId])
+  @@map("salary_slips")
+}
+
+// ==========================================
+// 6. GENERAL LEDGER, AUDIT LOGS & PRINT TEMPLATES
+// ==========================================
+model JournalEntry {
+  id              BigInt             @id @default(autoincrement())
+  voucherNo       String             @unique @map("voucher_no") @db.VarChar(35)
+  companyId       BigInt             @map("company_id")
+  entryDate       DateTime           @map("entry_date") @db.Date
+  refTable        String             @map("ref_table") @db.VarChar(50)
+  refId           BigInt             @map("ref_id")
+  description     String?
+  isReversal      Boolean            @default(false) @map("is_reversal")
+  reversedEntryId BigInt?            @map("reversed_entry_id")
+  isLocked        Boolean            @default(true) @map("is_locked")
+  postedBy        BigInt             @map("posted_by")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  company         Company            @relation(fields: [companyId], references: [id])
+  lines           JournalEntryLine[]
+
+  @@map("journal_entries")
+}
+
+model JournalEntryLine {
+  id             BigInt         @id @default(autoincrement())
+  journalEntryId BigInt         @map("journal_entry_id")
+  accountId      BigInt         @map("account_id")
+  shopId         BigInt?        @map("shop_id") // Cost Center
+  debit          Decimal        @default(0.00) @db.Decimal(15, 2)
+  credit         Decimal        @default(0.00) @db.Decimal(15, 2)
+  narration      String?
+  journalEntry   JournalEntry   @relation(fields: [journalEntryId], references: [id])
+  account        ChartOfAccount @relation(fields: [accountId], references: [id])
+
+  @@map("journal_entry_lines")
+}
+
+model AuditLog {
+  id            BigInt   @id @default(autoincrement())
+  userId        BigInt?  @map("user_id")
+  tableName     String   @map("table_name") @db.VarChar(80)
+  recordId      BigInt   @map("record_id")
+  action        String   @db.VarChar(20)
+  oldValuesJson Json?    @map("old_values_json")
+  newValuesJson Json?    @map("new_values_json")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
+model LabelPrintTemplate {
+  id              BigInt  @id @default(autoincrement())
+  templateCode    String  @unique @map("template_code") @db.VarChar(50)
+  templateName    String  @map("template_name") @db.VarChar(150)
+  pageWidthMm     Decimal @default(210.00) @map("page_width_mm") @db.Decimal(6, 2)
+  pageHeightMm    Decimal @default(297.00) @map("page_height_mm") @db.Decimal(6, 2)
+  colsCount       Int     @default(3) @map("cols_count")
+  rowsCount       Int     @default(11) @map("rows_count")
+  labelWidthMm    Decimal @default(70.00) @map("label_width_mm") @db.Decimal(6, 2)
+  labelHeightMm   Decimal @default(25.40) @map("label_height_mm") @db.Decimal(6, 2)
+  marginTopMm     Decimal @default(8.80) @map("margin_top_mm") @db.Decimal(6, 2)
+  marginBottomMm  Decimal @default(8.80) @map("margin_bottom_mm") @db.Decimal(6, 2)
+  marginLeftMm    Decimal @default(0.00) @map("margin_left_mm") @db.Decimal(6, 2)
+  gapHorizontalMm Decimal @default(0.00) @map("gap_horizontal_mm") @db.Decimal(6, 2)
+  gapVerticalMm   Decimal @default(0.00) @map("gap_vertical_mm") @db.Decimal(6, 2)
+  offsetXMm       Decimal @default(0.00) @map("offset_x_mm") @db.Decimal(5, 2)
+  offsetYMm       Decimal @default(0.00) @map("offset_y_mm") @db.Decimal(5, 2)
+  isDefault       Boolean @default(false) @map("is_default")
+
+  @@map("label_print_templates")
+}
+
+model IdCardTemplate {
+  id              BigInt              @id @default(autoincrement())
+  companyId       BigInt              @map("company_id")
+  templateName    String              @map("template_name") @db.VarChar(150)
+  orientation     String              @default("PORTRAIT") @db.VarChar(15)
+  widthMm         Decimal             @default(54.00) @map("width_mm") @db.Decimal(6, 2)
+  heightMm        Decimal             @default(85.60) @map("height_mm") @db.Decimal(6, 2)
+  primaryColorHex String              @default("#0D47A1") @map("primary_color_hex") @db.Char(7)
+  qrFormat        String              @default("TEXT") @map("qr_format") @db.VarChar(15)
+  showArabicName  Boolean             @default(false) @map("show_arabic_name")
+  showWorkingShop Boolean             @default(true) @map("show_working_shop")
+  showJobTitle    Boolean             @default(true) @map("show_job_title")
+  isActive        Boolean             @default(true) @map("is_active")
+  company         Company             @relation(fields: [companyId], references: [id])
+  logs            EmployeeIdCardLog[]
+
+  @@map("id_card_templates")
+}
+
+model EmployeeIdCardLog {
+  id           BigInt         @id @default(autoincrement())
+  empId        BigInt         @map("emp_id")
+  templateId   BigInt         @map("template_id")
+  cardSerialNo String         @unique @map("card_serial_no") @db.VarChar(40)
+  qrPayload    String         @map("qr_payload")
+  printMode    String         @map("print_mode") @db.VarChar(20)
+  printReason  String         @map("print_reason") @db.VarChar(20)
+  printedBy    BigInt         @map("printed_by")
+  printedAt    DateTime       @default(now()) @map("printed_at")
+  employee     Employee       @relation(fields: [empId], references: [id])
+  template     IdCardTemplate @relation(fields: [templateId], references: [id])
+
+  @@map("employee_id_card_logs")
+}
