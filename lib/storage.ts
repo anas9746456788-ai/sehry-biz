@@ -1,0 +1,112 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import sharp from "sharp";
+import { ApiError } from "@/lib/api";
+
+const root = path.join(process.cwd(), "storage", "uploads");
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 128 * 1024;
+const mimeFormats: Record<string, string> = {
+  "image/jpeg": "jpeg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+function safePath(segments: string[]): string {
+  if (segments.length !== 2 ||
+      !/^[a-z0-9-]+$/.test(segments[0]) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/.test(segments[1])) {
+    throw new ApiError(400, "INVALID_UPLOAD_PATH");
+  }
+  return path.join(root, ...segments);
+}
+
+function assertInsideRoot(realRoot: string, target: string): void {
+  const relative = path.relative(realRoot, target);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new ApiError(400, "INVALID_UPLOAD_PATH");
+  }
+}
+
+export async function readUploadForm(request: Request): Promise<FormData> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!/^multipart\/form-data\s*;/i.test(contentType)) throw new ApiError(415, "INVALID_CONTENT_TYPE");
+  const length = request.headers.get("content-length");
+  if (length && (!/^\d+$/.test(length) || Number(length) > MAX_MULTIPART_BYTES)) {
+    throw new ApiError(413, "FILE_TOO_LARGE");
+  }
+  if (!request.body) throw new ApiError(400, "INVALID_UPLOAD");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_MULTIPART_BYTES) {
+      await reader.cancel();
+      throw new ApiError(413, "FILE_TOO_LARGE");
+    }
+    chunks.push(value);
+  }
+  try {
+    return await new Request("http://localhost", {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body: Buffer.concat(chunks),
+    }).formData();
+  } catch (error) {
+    if (error instanceof TypeError) throw new ApiError(400, "INVALID_UPLOAD");
+    throw error;
+  }
+}
+
+export async function saveImage(file: File, folder: string): Promise<string> {
+  const expectedFormat = mimeFormats[file.type];
+  if (!expectedFormat) throw new ApiError(415, "INVALID_IMAGE_TYPE");
+  if (file.size === 0 || file.size > MAX_IMAGE_BYTES) throw new ApiError(413, "FILE_TOO_LARGE");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  let output: Buffer;
+  try {
+    const image = sharp(bytes, { limitInputPixels: 16000000, animated: false });
+    const metadata = await image.metadata();
+    if (metadata.format !== expectedFormat || (metadata.pages ?? 1) > 1) {
+      throw new ApiError(415, "INVALID_IMAGE_TYPE");
+    }
+    output = await image.rotate().resize({
+      width: 800, height: 800, fit: "inside", withoutEnlargement: true,
+    }).webp({ quality: 82 }).toBuffer();
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof Error) {
+      console.warn("Image validation failed:", error.message);
+      throw new ApiError(400, "INVALID_IMAGE");
+    }
+    throw error;
+  }
+  const filename = `${randomUUID()}.webp`;
+  const location = safePath([folder, filename]);
+  await mkdir(path.dirname(location), { recursive: true });
+  const realRoot = await realpath(root);
+  const realDirectory = await realpath(path.dirname(location));
+  assertInsideRoot(realRoot, realDirectory);
+  await writeFile(path.join(realDirectory, filename), output, { flag: "wx" });
+  return `/api/uploads/${folder}/${filename}`;
+}
+
+export async function readImage(segments: string[]): Promise<Buffer> {
+  const location = safePath(segments);
+  const [realRoot, realFile] = await Promise.all([realpath(root), realpath(location)]);
+  assertInsideRoot(realRoot, realFile);
+  return readFile(realFile);
+}
+
+export async function removeImage(url: string): Promise<void> {
+  const prefix = "/api/uploads/";
+  if (!url.startsWith(prefix)) throw new ApiError(400, "INVALID_UPLOAD_PATH");
+  const location = safePath(url.slice(prefix.length).split("/"));
+  const [realRoot, realFile] = await Promise.all([realpath(root), realpath(location)]);
+  assertInsideRoot(realRoot, realFile);
+  await unlink(location);
+}

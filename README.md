@@ -30,5 +30,7 @@ npm run lint
 - The shared header provides a persisted Light/Dark switch. Reuse semantic CSS variables and Tailwind theme tokens from `app/globals.css` for both modes.
 - `components/print-layout.tsx` provides an A4 or 80 mm thermal print layout. Pass company names, VAT TRN, CR number, and optional logo for company-linked documents; system-wide reports may omit the company.
 - `lib/exports.ts` provides `exportToPdf` (opens the browser print dialog for PDF output) and `exportToXlsx` (downloads a formatted workbook).
+- `lib/storage.ts` stores validated PNG/JPEG/WebP uploads as resized WebP files in `storage/uploads`, outside `public`. Authenticated clients retrieve them through `/api/uploads/...`; keep this directory persistent and backed up when deploying. Future upload types with shop- or user-specific access need their own authorization checks before serving files. Replaced logos are retained on disk and should be managed as part of storage maintenance.
+- Companies are restricted to slots 1 and 2 through the API. Company-linked print layouts use the selected company's identity; ZATCA Phase 2 remains deferred.
 
 Do not overwrite `prisma/schema.prisma`, upgrade Prisma, or rerun `create-next-app`.

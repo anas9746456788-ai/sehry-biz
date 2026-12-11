@@ -195,6 +195,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link href="/users" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "المستخدمون" : "Users"}
                 </Link>
+                <Link href="/companies" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "الشركات (رقمان ضريبيان)" : "Companies (2 VAT IDs)"}
+                </Link>
               </nav>
             </aside>
           )}

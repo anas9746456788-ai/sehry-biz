@@ -7,7 +7,8 @@ export async function proxy(request: NextRequest) {
 
   const session = await getSessionFromToken(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) return NextResponse.redirect(new URL("/login", request.url));
-  if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/")) &&
+  if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/") ||
+       request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/")) &&
       session.role !== "FULL_ACCESS_ADMIN") {
     return NextResponse.redirect(new URL("/", request.url));
   }
