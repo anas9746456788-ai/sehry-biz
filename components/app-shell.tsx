@@ -198,6 +198,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link href="/companies" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "الشركات (رقمان ضريبيان)" : "Companies (2 VAT IDs)"}
                 </Link>
+                <Link href="/settings/lookups" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "الإعدادات الأساسية / القوائم" : "Master Settings / Lookups"}
+                </Link>
               </nav>
             </aside>
           )}

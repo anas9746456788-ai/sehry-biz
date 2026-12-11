@@ -86,6 +86,49 @@ async function main() {
   for (const c of shopCats) {
     await prisma.shopCategory.upsert({ where: { nameEn: c.nameEn }, update: {}, create: c });
   }
+
+  const banks = [
+    { nameEn: 'Al Rajhi Bank', nameAr: 'مصرف الراجحي', wpsBankCode: '80' },
+    { nameEn: 'Saudi National Bank', nameAr: 'البنك الأهلي السعودي', wpsBankCode: '10' },
+    { nameEn: 'Riyad Bank', nameAr: 'بنك الرياض', wpsBankCode: '20' },
+    { nameEn: 'Alinma Bank', nameAr: 'مصرف الإنماء', wpsBankCode: '05' },
+    { nameEn: 'Arab National Bank', nameAr: 'البنك العربي الوطني', wpsBankCode: '30' },
+    { nameEn: 'Bank Albilad', nameAr: 'بنك البلاد', wpsBankCode: '15' },
+    { nameEn: 'Bank AlJazira', nameAr: 'بنك الجزيرة', wpsBankCode: '60' },
+    { nameEn: 'SAB', nameAr: 'البنك السعودي الأول', wpsBankCode: '45' },
+  ];
+  for (const bank of banks) {
+    await prisma.bank.upsert({ where: { nameEn: bank.nameEn }, update: {}, create: bank });
+  }
+
+  const nationalities = [
+    { nameEn: 'Saudi Arabia', nameAr: 'المملكة العربية السعودية', isoCode: 'SA' },
+    { nameEn: 'India', nameAr: 'الهند', isoCode: 'IN' },
+    { nameEn: 'Pakistan', nameAr: 'باكستان', isoCode: 'PK' },
+    { nameEn: 'Bangladesh', nameAr: 'بنغلاديش', isoCode: 'BD' },
+    { nameEn: 'Egypt', nameAr: 'مصر', isoCode: 'EG' },
+    { nameEn: 'Yemen', nameAr: 'اليمن', isoCode: 'YE' },
+    { nameEn: 'Philippines', nameAr: 'الفلبين', isoCode: 'PH' },
+    { nameEn: 'Nepal', nameAr: 'نيبال', isoCode: 'NP' },
+  ];
+  for (const nationality of nationalities) {
+    await prisma.nationality.upsert({ where: { nameEn: nationality.nameEn }, update: {}, create: nationality });
+  }
+
+  const expenseCategories = [
+    { nameEn: 'Shop Rent', nameAr: 'إيجارات الفروع', accountCode: '6020' },
+    { nameEn: 'Iqama & Government Fees', nameAr: 'رسوم الإقامات والرسوم الحكومية', accountCode: '6030' },
+    { nameEn: 'Electricity & Utilities', nameAr: 'الكهرباء والمرافق', accountCode: '6040' },
+    { nameEn: 'Vehicle Fuel & Maintenance', nameAr: 'وقود وصيانة المركبات', accountCode: '6050' },
+  ];
+  for (const { accountCode, ...category } of expenseCategories) {
+    const account = await prisma.chartOfAccount.findUniqueOrThrow({ where: { accountCode } });
+    await prisma.expenseCategory.upsert({
+      where: { nameEn: category.nameEn },
+      update: {},
+      create: { ...category, coaAccountId: account.id },
+    });
+  }
 }
 
 main().finally(() => prisma.$disconnect());
