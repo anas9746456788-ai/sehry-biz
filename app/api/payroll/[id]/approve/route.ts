@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { postPayroll } from "@/lib/accounting";
 import { recordAdvanceDeduction } from "@/lib/advance-deduction";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
@@ -86,6 +87,7 @@ export async function POST(request: Request, { params }: Context) {
       }
       const approved = await tx.payrollRun.update({ where: { id }, data: { status: "APPROVED",
         approvedBy: BigInt(user.id), approvedAt: new Date() } });
+      await postPayroll(tx, approved.id, BigInt(user.id));
       await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "payroll_runs", recordId: id, action: "APPROVE",
         oldValuesJson: { status: "DRAFT" }, newValuesJson: { status: "APPROVED", employeeCount: run.salarySlips.length,
           deductionDate: dateText, paymentRecorded: false } } });

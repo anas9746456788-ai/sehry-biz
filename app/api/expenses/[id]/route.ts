@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
+import { postExpense } from "@/lib/accounting";
 import { apiError, ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, requireAdmin, requireAuth } from "@/lib/auth";
 import { auditExpense, expenseData, expenseSelect, managerExpense, parseExpense } from "@/lib/expenses";
@@ -39,7 +40,9 @@ export async function PATCH(request: Request, context: Context) {
       if (old.isLocked) throw new ApiError(409, "EXPENSE_LOCKED");
       const data = input ? await expenseData(tx, input, BigInt(user.id), manager, old) : { isLocked: true };
       const result = await tx.companyExpense.update({ where: { id }, data, select: expenseSelect });
-      await auditExpense(tx, BigInt(user.id), locking ? "EXPENSE_LOCKED" : "EXPENSE_UPDATED", result, old); return result;
+      await auditExpense(tx, BigInt(user.id), locking ? "EXPENSE_LOCKED" : "EXPENSE_UPDATED", result, old);
+      if (locking) await postExpense(tx, result.id, BigInt(user.id));
+      return result;
     });
     return jsonResponse(manager ? managerExpense(row) : row);
   } catch (error) { return apiError(error); }

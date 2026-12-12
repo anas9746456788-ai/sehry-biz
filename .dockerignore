@@ -1,0 +1,10 @@
+.git
+.next
+node_modules
+coverage
+tests
+storage/uploads
+.env*
+deploy/production.env
+*.tsbuildinfo
+npm-debug.log*

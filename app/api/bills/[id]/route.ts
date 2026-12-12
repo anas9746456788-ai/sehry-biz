@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { postBill } from "@/lib/accounting";
 import { assertBillSupplier, auditBill, billData, billError, billSelect, managerBill, parseBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -42,6 +43,7 @@ export async function PATCH(request: Request, context: Context) {
       } else data = { isLocked: true };
       const result = await tx.purchaseBill.update({ where: { id }, data, select: billSelect });
       await auditBill(tx, BigInt(user.id), locking ? "BILL_LOCKED" : "BILL_UPDATED", result, old);
+      if (locking) await postBill(tx, result.id, BigInt(user.id));
       return result;
     });
     return jsonResponse(manager ? managerBill(bill) : bill);

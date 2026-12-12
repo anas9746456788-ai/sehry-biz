@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { pendingAccountingCounts } from "@/lib/accounting";
 import { getAlerts, parseAlertFilters } from "@/lib/alerts";
 import { ApiError } from "@/lib/api";
 import { companySelect } from "@/lib/companies";
@@ -36,7 +37,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const trendDates = { gte: trendStart, lt: date.tomorrow };
   const [companies, totalShops, activeShops, activeEmployees, activeVehicles, pendingApprovals, alerts,
     monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals, advances, leaveCount,
-    trendSales, trendBills, trendExpenses] = await prisma.$transaction(async (tx) => Promise.all([
+    trendSales, trendBills, trendExpenses, monthJournals] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
@@ -62,6 +63,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     tx.dailyPosSale.groupBy({ by: ["saleDate"], where: { ...companyFilter, saleDate: trendDates }, _sum: { totalGross: true } }),
     tx.purchaseBill.groupBy({ by: ["billDate"], where: { ...companyFilter, billDate: trendDates }, _sum: { totalAmount: true } }),
     tx.companyExpense.groupBy({ by: ["expenseDate"], where: { ...companyFilter, expenseDate: trendDates }, _sum: { totalAmount: true } }),
+    tx.journalEntry.groupBy({ by: ["isReversal"], where: { company: slot ? { companySlot: slot } : undefined, entryDate: month }, _count: { _all: true } }),
   ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
@@ -71,6 +73,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const zero = new Prisma.Decimal(0);
   const inputVat = (monthSales._sum.mdrInputVat ?? zero).plus(monthBills._sum.taxAmount ?? zero).plus(monthExpenses._sum.vatAmount ?? zero);
   const outputVat = monthSales._sum.outputVat ?? zero;
+  const accountingCompanyIds = companies.filter((company) => slot === null || company.companySlot === slot).map((company) => company.id);
+  const pendingPostings = await pendingAccountingCounts(prisma, accountingCompanyIds);
   const card = [monthSales._sum.madaGross, monthSales._sum.visaGross, monthSales._sum.mcGross,
     monthSales._sum.amexGross, monthSales._sum.otherCardGross].reduce<Prisma.Decimal>((sum, value) => sum.plus(value ?? zero), zero);
   const trend = Array.from({ length: 7 }, (_, index) => {
@@ -92,6 +96,11 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     trend,
     vat: { output: outputVat.toFixed(2), input: inputVat.toFixed(2), net: outputVat.minus(inputVat).toFixed(2) },
     paymentMix: { cash: money(monthSales._sum.cashAmt), card: card.toFixed(2) },
+    accounting: {
+      postedThisMonth: monthJournals.find((row) => !row.isReversal)?._count._all ?? 0,
+      reversedThisMonth: monthJournals.find((row) => row.isReversal)?._count._all ?? 0,
+      pendingPostings: pendingPostings.total,
+    },
     staff: { advanceBalance: money(advances._sum.remainingBalance), leaveDaysThisMonth: leaveCount },
     totals: {
       month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", false), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", false) },

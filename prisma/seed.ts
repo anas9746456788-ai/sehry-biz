@@ -16,10 +16,7 @@ async function main() {
   });
 
   const existingAdmin = await prisma.user.findUnique({ where: { username: 'admin' }, select: { id: true } });
-  if (!existingAdmin && process.env.NODE_ENV === 'production') {
-    throw new Error('The default development admin cannot be created in production.');
-  }
-  if (!existingAdmin) {
+  if (!existingAdmin && process.env.NODE_ENV !== 'production') {
     await prisma.user.upsert({
       where: { username: 'admin' },
       update: {},

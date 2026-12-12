@@ -110,16 +110,17 @@ export function assertBalancedJournal(lines: JournalLineDraft[]): { debit: Prism
   for (const entry of lines) {
     const rowDebit = entry.debit.toDecimalPlaces(2);
     const rowCredit = entry.credit.toDecimalPlaces(2);
-    if (rowDebit.isNegative() || rowCredit.isNegative() ||
-      (rowDebit.isZero() && rowCredit.isZero()) || (!rowDebit.isZero() && !rowCredit.isZero()) ||
+    if (rowDebit.isNegative() || rowCredit.isNegative() || (!rowDebit.isZero() && !rowCredit.isZero()) ||
       !rowDebit.equals(entry.debit) || !rowCredit.equals(entry.credit) ||
       rowDebit.abs().gt("9999999999999.99") || rowCredit.abs().gt("9999999999999.99") ||
       !entry.accountCode) {
       throw new Error("INVALID_JOURNAL");
     }
+    if (rowDebit.isZero() && rowCredit.isZero()) continue;
     debit = debit.plus(rowDebit);
     credit = credit.plus(rowCredit);
   }
+  if (debit.isZero()) throw new Error("EMPTY_JOURNAL");
   if (!debit.equals(credit)) throw new Error("UNBALANCED_JOURNAL");
   return { debit, credit };
 }

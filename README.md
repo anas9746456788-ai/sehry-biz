@@ -20,8 +20,12 @@ npm run lint
 - For a local test database, run `npm run seed:demo` after the base seed. This adds demo operational and financial records; it is disabled in production. Existing company slots are reused without changing their details. Re-running preserves existing transactions and their original relative dates, but restores the demo managers' passwords and shop assignments. Conflicting non-demo manager accounts stop the seed without changes.
 - Set a unique `AUTH_SECRET` of at least 32 UTF-8 bytes before production. A fixed fallback is used only outside production. Production cookies require HTTPS. Keep secrets in environment configuration, not source control.
 - Sessions use an eight-hour signed, HTTP-only cookie. Authorization rechecks the user's current role and active status for every request; password resets also invalidate prior sessions. Logout removes the browser cookie, but a copied token remains valid until expiry or a password reset; durable per-session revocation requires a future session store.
-- Login does not currently have rate limiting. Configure reliable login throttling at the deployment edge before exposing the service publicly.
+- Login attempts are throttled per source address and username in each application process. Keep the app behind the configured reverse proxy; use an edge-wide limiter if multiple app replicas are introduced because in-memory counters reset when a process restarts.
 - User removal is a soft deactivation. Managers are restricted to their assigned shops; an admin can manage assignments from Users. User reports are system-wide and omit a company header because they are not tied to a VAT company.
+
+## Production deployment
+
+See [docs/SECURITY_AND_DEPLOYMENT.md](docs/SECURITY_AND_DEPLOYMENT.md) for the ARM64 Docker/Caddy deployment, one-time production administrator bootstrap, 500-staff verification, and nightly Windows PC backups. Never expose the application or PostgreSQL container ports directly to the internet.
 
 ## Shared foundations
 

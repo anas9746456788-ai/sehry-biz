@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { postSale } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
 import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
@@ -43,6 +44,7 @@ export async function PATCH(request: Request, context: Context) {
       } else data = { isLocked: true };
       const sale = await tx.dailyPosSale.update({ where: { id }, data, select: salesSelect });
       await auditSale(tx, BigInt(user.id), locking ? "SALE_LOCKED" : "SALE_UPDATED", sale, old);
+      if (locking) await postSale(tx, sale.id, BigInt(user.id));
       return sale;
     });
     return jsonResponse(result);

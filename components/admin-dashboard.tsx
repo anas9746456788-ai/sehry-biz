@@ -90,6 +90,9 @@ export function AdminDashboard() {
     { label: t("Leave days this month", "أيام الإجازة هذا الشهر"), value: String(data.staff.leaveDaysThisMonth), href: "/staff-ledger" },
     { label: t("Pending approvals", "طلبات بانتظار الموافقة"), value: String(data.counts.pendingApprovals),
       href: `/employees?approvalStatus=PENDING_ADMIN_APPROVAL${scope === "all" ? "" : `&scope=${scope === "slot1" ? "1" : "2"}`}` },
+    { label: t("Posted vouchers this month", "القيود المرحلة هذا الشهر"), value: String(data.accounting.postedThisMonth), href: "/accounting" },
+    { label: t("Reversals this month", "قيود العكس هذا الشهر"), value: String(data.accounting.reversedThisMonth), href: "/accounting" },
+    { label: t("Records awaiting posting", "سجلات بانتظار الترحيل"), value: String(data.accounting.pendingPostings), href: "/accounting" },
   ] : [];
 
   async function excel() {

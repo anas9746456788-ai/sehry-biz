@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:security": "tsx --test tests/auth-rate-limit.test.ts tests/employees-api.test.ts tests/staff-load.test.ts tests/users-api.test.ts",
+    "test:staff-load": "tsx --test tests/staff-load.test.ts",
     "seed:demo": "tsx prisma/seed-demo.ts"
   },
   "dependencies": {
