@@ -7,7 +7,10 @@ import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
 import { DocumentCropper } from "@/components/DocumentCropper";
 import { documentFields, employeeMessage } from "@/components/employee-shared";
+import { EmployeeLookupDialog } from "@/components/employee-lookup-dialog";
+import type { EmployeeLookupType } from "@/components/employee-lookup-dialog";
 import type { DocumentField, Employee, EmployeeOptions, Option } from "@/components/employee-shared";
+import { addressFields, emptyPassportAddress, parsePassportAddress, serializePassportAddress } from "@/lib/passport-address";
 
 const initial = {
   shopId: "", nameEn: "", nameAr: "", nationalityId: "", jobPositionId: "", departmentId: "", email: "",
@@ -48,6 +51,10 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const router = useRouter();
   const [form, setForm] = useState<Form>({ ...initial, shopId: initialShopId ?? "" });
+  const [address, setAddress] = useState(emptyPassportAddress);
+  const [hasLegacyAddress, setHasLegacyAddress] = useState(false);
+  const [lookup, setLookup] = useState<EmployeeLookupType | null>(null);
+  const [nationalitySearch, setNationalitySearch] = useState("");
   const [options, setOptions] = useState<EmployeeOptions | null>(null);
   const [employeeId, setEmployeeId] = useState(id);
   const [photos, setPhotos] = useState<Photos>({});
@@ -78,7 +85,10 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
     load().then(({ result, record }) => {
       if (controller.signal.aborted) return;
       setOptions(result);
-      if (record) setForm({
+      if (record) {
+        const parsed = parsePassportAddress(record.passportAddress);
+        setAddress(parsed); setHasLegacyAddress(Boolean(parsed.legacy));
+        setForm({
         shopId: record.shopId, nameEn: record.nameEn, nameAr: record.nameAr, nationalityId: record.nationalityId,
         jobPositionId: record.jobPositionId, departmentId: record.departmentId ?? "", email: record.email ?? "",
         phoneCode: record.phoneCode, phone: record.phone, passportAddress: record.passportAddress ?? "",
@@ -88,17 +98,21 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
         bankIban: record.bankIban ?? "", paymentMethod: record.paymentMethod, contractType: record.contractType,
         isExternal: record.isExternal, extEmployerName: record.extEmployerName ?? "", extEmployerPhone: record.extEmployerPhone ?? "",
         careOfDetails: record.careOfDetails ?? "", careOfPhone: record.careOfPhone ?? "",
-      });
+        });
+      }
     }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load employee form:", cause); setError(cause instanceof Error ? cause.message : "SERVER_ERROR"); } });
     return () => controller.abort();
   }, [id]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
+    const passportAddress = serializePassportAddress(address);
+    if (passportAddress.trim().length > 5000) { setError("ADDRESS_TOO_LONG"); setBusy(false); return; }
     let saved = false;
     try {
       const response = await fetch(employeeId ? `/api/employees/${employeeId}` : "/api/employees", {
-        method: employeeId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form),
+        method: employeeId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, passportAddress }),
       });
       if (!response.ok) throw new Error(await responseError(response));
       const employee: Employee = await response.json();
@@ -120,14 +134,31 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
       <input className={inputClass} type={type} required={required} maxLength={max} value={form[key]}
         onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
     </label>;
-  const select = (key: "shopId" | "nationalityId" | "jobPositionId" | "departmentId" | "bankId", en: string, arabic: string, items: Option[], required: boolean) =>
-    <label className="block text-sm font-medium">{t(en, arabic)}
-      <select className={inputClass} required={required} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })}>
+  const select = (key: "shopId" | "nationalityId" | "jobPositionId" | "departmentId" | "bankId", en: string, arabic: string, items: Option[], required: boolean, lookupType?: EmployeeLookupType) =>
+    <div className="block text-sm font-medium">
+      <label htmlFor={`employee-${key}`}>{t(en, arabic)}</label>
+      {key === "nationalityId" && <input className={inputClass} type="search" aria-label={t("Search nationalities", "بحث الجنسيات")}
+        placeholder={t("Search nationalities", "بحث الجنسيات")} value={nationalitySearch} onChange={(event) => setNationalitySearch(event.target.value)} />}
+      <div className="flex items-end gap-2"><select id={`employee-${key}`} className={inputClass} required={required} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })}>
         <option value="">{t("Select", "اختر")}</option>
-        {items.map((item) => <option key={item.id} value={item.id}>{ar ? item.nameAr : item.nameEn}{item.isActive === false ? t(" (inactive)", " (غير نشط)") : ""}</option>)}
+        {[...items].filter((item) => key !== "nationalityId" || item.id === form[key] ||
+          `${item.nameEn} ${item.nameAr}`.toLocaleLowerCase().includes(nationalitySearch.trim().toLocaleLowerCase()))
+          .sort((a, b) => (ar ? a.nameAr : a.nameEn).localeCompare(ar ? b.nameAr : b.nameEn, ar ? "ar" : "en"))
+          .map((item) => <option key={item.id} value={item.id}>{ar ? item.nameAr : item.nameEn}{item.isActive === false ? t(" (inactive)", " (غير نشط)") : ""}</option>)}
       </select>
-    </label>;
+      {!manager && lookupType && <button type="button" className={`${buttonClass} shrink-0`} aria-label={`${t("Add", "إضافة")} ${t(en, arabic)}`}
+        onClick={() => setLookup(lookupType)}>+ {t("Add", "إضافة")}</button>}</div>
+    </div>;
   return <section>
+    {lookup && <EmployeeLookupDialog type={lookup} onClose={() => setLookup(null)} onCreated={async (option) => {
+      const response = await fetch("/api/employees/options", { cache: "no-store" });
+      if (!response.ok) throw new Error(await responseError(response));
+      const refreshed: EmployeeOptions = await response.json();
+      const key = lookup === "nationalities" ? "nationalityId" : lookup === "job-positions" ? "jobPositionId" : "departmentId";
+      setOptions(refreshed); setForm((current) => ({ ...current, [key]: option.id }));
+      if (lookup === "nationalities") setNationalitySearch("");
+      setLookup(null);
+    }} />}
     <h1 className="mb-4 text-2xl font-bold">{id ? t("Edit employee", "تعديل الموظف") : t("Add employee", "إضافة موظف")}</h1>
     {manager && <p className="mb-4 text-muted">{t("Submitted for Admin approval & salary setup", "يُرسل لموافقة المسؤول وإعداد الراتب")}</p>}
     {error && <p role="alert" className="mb-4 text-status-danger">{employeeMessage(error, ar)}</p>}
@@ -139,16 +170,23 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
           </select></label>
           {field("nameEn", "English name", "الاسم بالإنجليزية", true, "text", 200)}
           {field("nameAr", "Arabic name", "الاسم بالعربية", true, "text", 200)}
-          {select("nationalityId", "Nationality", "الجنسية", options.nationalities, true)}
-          {select("jobPositionId", "Job position", "المسمى الوظيفي", options.positions, true)}
-          {select("departmentId", "Department", "القسم", options.departments, false)}
+          {select("nationalityId", "Nationality", "الجنسية", options.nationalities, true, "nationalities")}
+          {select("jobPositionId", "Job position", "المسمى الوظيفي", options.positions, true, "job-positions")}
+          {select("departmentId", "Department", "القسم", options.departments, false, "departments")}
           {field("email", "Email", "البريد الإلكتروني", false, "email", 150)}
           {field("phoneCode", "Phone code", "رمز الهاتف", true, "text", 10)}
           {field("phone", "Phone", "الهاتف", true, "text", 25)}
-          {field("passportAddress", "Passport address", "عنوان الجواز")}
-          {field("passportZipCode", "Passport zip code", "الرمز البريدي للجواز", false, "text", 20)}
         </div>
         {!options.positions.length && <p className="mt-3 text-status-warning">{t("An administrator must add a job position first.", "يجب على المسؤول إضافة مسمى وظيفي أولاً.")}</p>}
+      </fieldset>
+      <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر")}</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {hasLegacyAddress && <label className="block text-sm font-medium sm:col-span-2">{t("Existing address", "العنوان السابق")}
+            <textarea className={inputClass} value={address.legacy} onChange={(event) => setAddress({ ...address, legacy: event.target.value })} /></label>}
+          {addressFields.map((item) => <label key={item.key} className="block text-sm font-medium">{t(item.en, item.ar)}
+            <input className={inputClass} maxLength={400} value={address[item.key]} onChange={(event) => setAddress({ ...address, [item.key]: event.target.value })} /></label>)}
+          {field("passportZipCode", "PIN / Postal / Zip Code", "الرمز البريدي", false, "text", 20)}
+        </div>
       </fieldset>
       <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Documents and expiry dates", "الوثائق وتواريخ الانتهاء")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">

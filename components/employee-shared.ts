@@ -32,6 +32,7 @@ export function employeeStatus(value: string, ar: boolean): string {
 export function employeeMessage(code: string, ar: boolean): string {
   const messages: Record<string, [string, string]> = {
     INVALID_INPUT: ["Please check the required fields.", "يرجى التحقق من الحقول المطلوبة."],
+    ADDRESS_TOO_LONG: ["The combined passport address is too long. Shorten it and try again.", "عنوان جواز السفر طويل جدًا. اختصره وحاول مجددًا."],
     INVALID_REFERENCE: ["Please select valid shops and lookup values.", "يرجى اختيار فروع وقيم صالحة."],
     INVALID_IBAN: ["Enter a valid Saudi IBAN.", "أدخل رقم آيبان سعودي صالحًا."],
     INVALID_DATE: ["Enter a valid date.", "أدخل تاريخًا صحيحًا."],

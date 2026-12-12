@@ -14,6 +14,7 @@ import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { TransferDialog, TransferTable } from "@/components/transfer-shared";
 import type { Transfer } from "@/components/transfer-shared";
 import { useRouter } from "next/navigation";
+import { addressFields, formatPassportAddress, parsePassportAddress } from "@/lib/passport-address";
 
 type Row = { label: string; value: string };
 type Section = { title: string; rows: Row[] };
@@ -43,6 +44,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   const [zoom, setZoom] = useState<Document | null>(null);
   const [transfer, setTransfer] = useState(false);
   const [history, setHistory] = useState<Transfer[] | null>(null);
+  const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
   const router = useRouter();
   const load = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/employees/${encodeURIComponent(id)}`, { cache: "no-store", signal });
@@ -79,8 +81,6 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       { label: t("Department", "القسم"), value: name(employee.department) },
       { label: t("Email", "البريد الإلكتروني"), value: display(employee.email) },
       { label: t("Phone", "الهاتف"), value: `${employee.phoneCode} ${employee.phone}` },
-      { label: t("Passport address", "عنوان الجواز"), value: display(employee.passportAddress) },
-      { label: t("Passport zip code", "الرمز البريدي للجواز"), value: display(employee.passportZipCode) },
       { label: t("National ID / Iqama number", "رقم الهوية / الإقامة"), value: display(employee.nationalIdNo) },
       { label: t("Passport number", "رقم الجواز"), value: display(employee.passportNo) },
       { label: t("Approval status", "حالة الموافقة"), value: employeeStatus(employee.approvalStatus, ar) },
@@ -89,6 +89,11 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       { label: t("Reviewed by", "راجع الطلب"), value: display(employee.approverName) },
       { label: t("Reviewed on", "تاريخ المراجعة"), value: date(employee.approvedAt) },
       ...(employee.rejectionReason ? [{ label: t("Rejection reason", "سبب الرفض"), value: employee.rejectionReason }] : []),
+    ] },
+    { title: t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر"), rows: [
+      ...(parsePassportAddress(employee.passportAddress).legacy ? [{ label: t("Existing address", "العنوان السابق"), value: parsePassportAddress(employee.passportAddress).legacy }] : []),
+      ...addressFields.map((field) => ({ label: t(field.en, field.ar), value: display(parsePassportAddress(employee.passportAddress)[field.key]) })),
+      { label: t("PIN / Postal / Zip Code", "الرمز البريدي"), value: display(employee.passportZipCode) },
     ] },
     { title: t("Bank and contract", "البنك والعقد"), rows: [
       { label: t("Bank", "البنك"), value: name(employee.bank) },
@@ -130,8 +135,13 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
     try { setError(""); exportToPdf(); }
     catch (cause) { console.error("Could not print employee:", cause); setError("SERVER_ERROR"); }
   }
+  async function copyAddress() {
+    if (!employee) return;
+    try { await navigator.clipboard.writeText(formatPassportAddress(parsePassportAddress(employee.passportAddress), employee.passportZipCode)); setCopyStatus("copied"); }
+    catch (cause) { console.error("Could not copy passport address:", cause); setCopyStatus("error"); }
+  }
   const renderRows = (rows: Row[]) => <dl className="grid gap-3 sm:grid-cols-2">{rows.map((row) => <div key={row.label}>
-    <dt className="text-sm">{row.label}</dt><dd className="break-words font-medium">{row.value}</dd>
+    <dt className="text-sm">{row.label}</dt><dd className="whitespace-pre-wrap break-words font-medium">{row.value}</dd>
   </div>)}</dl>;
   return <section>
     {action && employee && <EmployeeActionDialog id={id} action={action} initial={salary ?? undefined}
@@ -173,7 +183,11 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
         {employee.approvalStatus === "REJECTED" && <p className="mt-4 rounded border border-status-danger p-3 text-status-danger">{t("Rejection reason", "سبب الرفض")}: {display(employee.rejectionReason)}</p>}
       </article>
       {sections.map((section) => <article key={section.title} className="mb-4 rounded-xl border border-border bg-surface p-5">
-        <h2 className="mb-3 text-lg font-bold">{section.title}</h2>{renderRows(section.rows)}</article>)}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{section.title}</h2>
+          {section.title === t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر") && <button type="button" className={buttonClass} onClick={() => void copyAddress()}>{t("Copy Full Address", "نسخ العنوان الكامل")}</button>}
+        </div>
+        {section.title === t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر") && copyStatus && <p role={copyStatus === "error" ? "alert" : "status"} className="mb-2 text-sm">{copyStatus === "copied" ? t("Address copied.", "تم نسخ العنوان.") : t("Could not copy address.", "تعذر نسخ العنوان.")}</p>}
+        {renderRows(section.rows)}</article>)}
       <article className="mb-4 rounded-xl border border-border bg-surface p-5"><h2 className="mb-3 text-lg font-bold">{t("Documents", "الوثائق")}</h2>
         <div className="grid gap-4 sm:grid-cols-3">{documents.map((doc) => <div key={doc.label}>
           <h3 className="font-semibold">{doc.label}</h3><p className="mb-2 text-sm text-muted">{t("Expiry", "الانتهاء")}: {date(doc.expiry)}</p>

@@ -60,6 +60,14 @@ body {
   min-height: 100%;
 }
 
+.bg-surface.bg-brand-gold {
+  background-color: var(--brand-gold);
+}
+
+:root[data-theme="dark"] .alert-count-badge {
+  color: #0b1f3a;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
@@ -152,6 +160,15 @@ body {
 }
 
 @media print {
+  .app-shell,
+  .app-shell-content,
+  .app-shell-main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
   body {
     background: #ffffff !important;
   }

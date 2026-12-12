@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth";
 import type { ManagerShop } from "@/lib/dashboard-types";
+import { AlertBell, useAdminAlerts } from "@/components/alert-bell";
 
 export type AppLanguage = "en" | "ar";
 type AppTheme = "light" | "dark";
@@ -42,10 +43,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<AppLanguage>("en");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [logoutError, setLogoutError] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [managerData, setManagerData] = useState<{ userId: string; shops: ManagerShop[]; error: boolean } | null>(null);
   const [selectedShopId, setSelectedShopId] = useState("");
   const initializedUser = useRef<string | null>(null);
   const managerId = user?.role === "SHOP_MANAGER" ? user.id : null;
+  const alerts = useAdminAlerts(user?.role === "FULL_ACCESS_ADMIN", pathname);
+  const alertCount = alerts.data ? alerts.data.summary.EXPIRED + alerts.data.summary.URGENT + alerts.data.summary.UPCOMING : 0;
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -129,41 +133,50 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <LanguageContext.Provider value={{ language, setLanguage }}>
       <ManagerContext.Provider value={{ shops, selectedShop, loading: !manager, error: manager?.error ?? false }}>
-      <div className="flex min-h-screen flex-col">
-        <header className="border-b border-brand-gold/40 bg-brand-navy text-white">
-          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
+      <div className="app-shell flex h-dvh w-full flex-col overflow-hidden">
+        <header className="relative z-40 h-16 w-full shrink-0 border-b border-brand-gold/40 bg-brand-navy text-white">
+          <div className="flex h-full w-full items-center gap-1 px-2 sm:gap-4 sm:px-4">
+            {user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "فتح قائمة التنقل" : "Toggle navigation"}
+              aria-expanded={menuOpen} aria-controls="admin-navigation" onClick={() => setMenuOpen(!menuOpen)}
+              className="rounded border border-brand-gold/40 p-2 text-brand-gold-highlight md:hidden">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-5"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+            </button>}
             <Link
               href="/"
               dir="ltr"
-              className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-brand-gold-highlight"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-brand-gold-highlight sm:gap-2 sm:text-lg"
             >
-              <Image src="/app-icon-192.png" alt="" width={36} height={36} className="rounded-lg" />
+              <Image src="/app-icon-192.png" alt="" width={36} height={36} className="size-6 rounded-lg sm:size-9" />
               Shehry_Biz
             </Link>
             {user?.role === "SHOP_MANAGER" && selectedShop && (
               shops.length > 1
-                ? <label className="text-sm text-brand-gold-highlight">
-                    {language === "ar" ? "الفرع المعين" : "Assigned shop"}
-                    <select className="ms-2 max-w-48 rounded border border-brand-gold/40 bg-brand-navy px-2 py-1 text-white"
+                ? <label className="min-w-0 text-sm text-brand-gold-highlight">
+                    <span className="sr-only">{language === "ar" ? "الفرع المعين" : "Assigned shop"}</span>
+                    <select className="max-w-20 rounded border border-brand-gold/40 bg-brand-navy px-1 py-1 text-white sm:max-w-48"
                       value={selectedShop.id} onChange={(event) => setSelectedShopId(event.target.value)}>
                       {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {language === "ar" ? shop.nameAr : shop.nameEn}</option>)}
                     </select>
                   </label>
-                : <span className="rounded border border-brand-gold/40 px-2 py-1 text-sm text-brand-gold-highlight">
+                : <span className="max-w-20 truncate rounded border border-brand-gold/40 px-2 py-1 text-sm text-brand-gold-highlight sm:max-w-48">
                     {selectedShop.shopCode} — {language === "ar" ? selectedShop.nameAr : selectedShop.nameEn}
                   </span>
             )}
-            <div className="flex items-center gap-3">
+            <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-3">
+              {user?.role === "FULL_ACCESS_ADMIN" && <AlertBell data={alerts.data} error={alerts.error} ar={language === "ar"} />}
               {user && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   {user.role === "FULL_ACCESS_ADMIN" && <>
-                    <span>{user.fullName}</span>
-                    <span className="rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight">
+                    <span className="hidden lg:inline">{user.fullName}</span>
+                    <span className="hidden rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight lg:inline">
                       {language === "ar" ? "مدير النظام" : "Admin"}
                     </span>
                   </>}
-                  <button type="button" onClick={logout} className="rounded px-2 py-1 hover:bg-brand-navy-hover">
-                    {language === "ar" ? "تسجيل الخروج" : "Logout"}
+                  <button type="button" onClick={logout} aria-label={language === "ar" ? "تسجيل الخروج" : "Logout"} className="rounded px-1 py-1 hover:bg-brand-navy-hover sm:px-2">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5 sm:hidden">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M10 17v2H5V5h5v2m4 10 5-5-5-5m5 5H9" />
+                    </svg>
+                    <span className="hidden sm:inline">{language === "ar" ? "تسجيل الخروج" : "Logout"}</span>
                   </button>
                 </div>
               )}
@@ -175,9 +188,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   aria-pressed={language === "en"}
                   onClick={() => setLanguage("en")}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  className={`rounded-md px-1.5 py-1.5 text-sm font-medium sm:px-3 ${
                     language === "en"
-                      ? "bg-brand-gold text-brand-navy"
+                      ? "hidden bg-brand-gold text-brand-navy sm:inline-flex"
                       : "text-slate-200 hover:bg-brand-navy-hover"
                   }`}
                 >
@@ -187,9 +200,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   aria-pressed={language === "ar"}
                   onClick={() => setLanguage("ar")}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  className={`rounded-md px-1.5 py-1.5 text-sm font-medium sm:px-3 ${
                     language === "ar"
-                      ? "bg-brand-gold text-brand-navy"
+                      ? "hidden bg-brand-gold text-brand-navy sm:inline-flex"
                       : "text-slate-200 hover:bg-brand-navy-hover"
                   }`}
                 >
@@ -236,14 +249,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </div>
-          {logoutError && <p role="alert" className="mx-auto max-w-7xl px-4 pb-2 text-sm text-status-danger">
+          {logoutError && <p role="alert" className="absolute end-2 top-full rounded bg-surface px-4 py-2 text-sm text-status-danger">
             {language === "ar" ? "تعذر تسجيل الخروج. حاول مرة أخرى." : "Could not log out. Please try again."}
           </p>}
         </header>
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col md:flex-row">
+        <div className="app-shell-content relative flex min-h-0 w-full flex-1">
+          {menuOpen && user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "إغلاق قائمة التنقل" : "Close navigation"}
+            className="fixed inset-0 top-16 z-20 bg-black/50 md:hidden" onClick={() => setMenuOpen(false)} />}
           {user?.role === "FULL_ACCESS_ADMIN" && (
-            <aside className="bg-brand-navy px-4 py-4 text-white md:w-48">
+            <aside id="admin-navigation" className={`${menuOpen ? "block" : "hidden"} absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-y-auto bg-brand-navy px-4 py-4 text-white md:relative md:block`}
+              onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}>
               <nav aria-label={language === "ar" ? "التنقل" : "Navigation"}>
+                <Link href="/" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "لوحة المعلومات" : "Dashboard"}
+                </Link>
+                <Link href="/alerts" className="flex items-center justify-between rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "تنبيهات الانتهاء" : "Expiry Alerts"}
+                  {alertCount > 0 && <span className="rounded-full bg-brand-gold px-2 text-xs font-bold text-brand-navy">{alertCount}</span>}
+                </Link>
                 <Link href="/users" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "المستخدمون" : "Users"}
                 </Link>
@@ -268,7 +291,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </nav>
             </aside>
           )}
-          <main className="min-w-0 flex-1 px-4 py-8 text-foreground sm:px-8">
+          <main className="app-shell-main min-w-0 flex-1 overflow-y-auto px-4 py-8 text-foreground sm:px-8">
             {children}
           </main>
         </div>

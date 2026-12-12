@@ -58,10 +58,10 @@ export function AdminDashboard() {
   const scopeName = scope === "all" ? t("All / Consolidated", "الكل / موحد")
     : `${t("VAT ID", "الرقم الضريبي")} ${scope === "slot1" ? 1 : 2}${selectedCompany ? ` — ${ar ? selectedCompany.nameAr : selectedCompany.nameEn}` : ` — ${t("Not configured", "غير مُعد")}`}`;
   const expiryItems = data ? [
-    { key: "red", label: t("Expired", "منتهي"), count: data.expiry.red, color: "text-status-danger border-status-danger" },
-    { key: "orange", label: t("0–3 days", "٠–٣ أيام"), count: data.expiry.orange, color: "text-status-expiry-orange border-status-expiry-orange" },
-    { key: "yellow", label: t("4–15 days", "٤–١٥ يومًا"), count: data.expiry.yellow, color: "text-status-expiry-yellow border-status-expiry-yellow" },
-    { key: "green", label: t("Valid (>15 days)", "ساري (أكثر من ١٥ يومًا)"), count: data.expiry.green, color: "text-status-success border-status-success" },
+    { key: "EXPIRED", label: t("Expired", "منتهي"), count: data.expiry.red, color: "text-status-danger border-status-danger" },
+    { key: "URGENT", label: t("0–3 Days", "٠–٣ أيام"), count: data.expiry.orange, color: "text-status-expiry-orange border-status-expiry-orange" },
+    { key: "UPCOMING", label: t("4–15 Days", "٤–١٥ يومًا"), count: data.expiry.yellow, color: "text-status-expiry-yellow border-status-expiry-yellow" },
+    { key: "VALID", label: t("Valid (>15 Days)", "ساري (أكثر من ١٥ يومًا)"), count: data.expiry.green, color: "text-status-success border-status-success" },
   ] : [];
   const metrics = data ? [
     { label: t("Active shops", "الفروع النشطة"), value: String(data.counts.activeShops), detail: `${t("Total shops", "إجمالي الفروع")}: ${data.counts.totalShops}` },
@@ -138,9 +138,9 @@ export function AdminDashboard() {
         <h2 className="text-lg font-semibold">{t("Document expiry summary", "ملخص انتهاء الوثائق")}</h2>
         <p className="mt-1 text-sm text-muted">{t("Counts are per document.", "الأعداد حسب الوثائق.")}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{expiryItems.map((item) =>
-          <div key={item.key} className={`rounded-lg border p-3 ${item.color}`}>
+          <Link href={`/alerts?severity=${item.key}&scope=${scope}`} key={item.key} className={`rounded-lg border p-3 hover:bg-background ${item.color}`}>
             <p className="text-sm font-semibold">{item.label}</p><p className="mt-1 text-xl font-bold">{item.count}</p>
-          </div>)}</div>
+          </Link>)}</div>
       </article>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <article className="rounded-xl border border-border bg-surface p-4">

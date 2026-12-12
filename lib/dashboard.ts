@@ -1,21 +1,16 @@
 import { Prisma } from "@prisma/client";
+import { getAlerts, parseAlertFilters } from "@/lib/alerts";
 import { ApiError } from "@/lib/api";
 import { companySelect } from "@/lib/companies";
+import { saudiToday } from "@/lib/expiry";
 import { prisma } from "@/lib/prisma";
 import type { DashboardScope } from "@/lib/dashboard-types";
 
 export function dashboardDates(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(now);
-  const get = (type: Intl.DateTimeFormatPartTypes) => {
-    const part = parts.find((item) => item.type === type);
-    if (!part) throw new Error(`Missing ${type} in Saudi calendar date.`);
-    return Number(part.value);
-  };
-  const year = get("year"), month = get("month") - 1, day = get("day");
+  const today = saudiToday(now);
+  const year = today.getUTCFullYear(), month = today.getUTCMonth(), day = today.getUTCDate();
   return {
-    today: new Date(Date.UTC(year, month, day)),
+    today,
     tomorrow: new Date(Date.UTC(year, month, day + 1)),
     monthStart: new Date(Date.UTC(year, month, 1)),
     nextMonth: new Date(Date.UTC(year, month + 1, 1)),
@@ -37,28 +32,14 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const employeeFilter = slot === null ? {} : { shop: { company: { companySlot: slot } } };
   const month = { gte: date.monthStart, lt: date.nextMonth };
   const today = { gte: date.today, lt: date.tomorrow };
-  const [companies, totalShops, activeShops, activeEmployees, pendingApprovals, expiryRows,
+  const [companies, totalShops, activeShops, activeEmployees, pendingApprovals, alerts,
     monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
     tx.employee.count({ where: { ...employeeFilter, employmentStatus: "ACTIVE" } }),
     tx.employee.count({ where: { ...employeeFilter, approvalStatus: "PENDING_ADMIN_APPROVAL" } }),
-    tx.$queryRaw<{ red: bigint; orange: bigint; yellow: bigint; green: bigint }[]>`
-      SELECT COUNT(*) FILTER (WHERE expiry < ${date.today}::date) AS red,
-             COUNT(*) FILTER (WHERE expiry >= ${date.today}::date AND expiry < ${date.orangeEnd}::date) AS orange,
-             COUNT(*) FILTER (WHERE expiry >= ${date.orangeEnd}::date AND expiry < ${date.yellowEnd}::date) AS yellow,
-             COUNT(*) FILTER (WHERE expiry >= ${date.yellowEnd}::date) AS green
-      FROM (
-        SELECT UNNEST(ARRAY[e.saudi_id_exp, e.baladiya_exp, e.passport_exp]) AS expiry
-        FROM employees e JOIN shops s ON s.id = e.shop_id JOIN companies c ON c.id = s.company_id
-        WHERE (${slot}::integer IS NULL OR c.company_slot = ${slot}::integer)
-        UNION ALL
-        SELECT UNNEST(ARRAY[v.istimara_exp, v.tameen_exp, v.fahas_exp, v.operating_card_exp]) AS expiry
-        FROM vehicles v JOIN companies c ON c.id = v.company_id
-        WHERE (${slot}::integer IS NULL OR c.company_slot = ${slot}::integer)
-      ) documents WHERE expiry IS NOT NULL
-    `,
+    getAlerts(tx, parseAlertFilters(new URLSearchParams({ scope })), now),
     tx.dailyPosSale.aggregate({ where: { ...companyFilter, saleDate: month }, _sum: { totalGross: true } }),
     tx.dailyPosSale.aggregate({ where: { ...companyFilter, saleDate: today }, _sum: { totalGross: true } }),
     tx.purchaseBill.aggregate({ where: { ...companyFilter, billDate: month }, _sum: { totalAmount: true } }),
@@ -73,12 +54,12 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
   }
-  const expiry = expiryRows[0];
+  const expiry = alerts.summary;
   const money = (value: Prisma.Decimal | null) => (value ?? new Prisma.Decimal(0)).toFixed(2);
   return {
     scope, asOfDate: date.today.toISOString().slice(0, 10), companies,
     counts: { totalShops, activeShops, activeEmployees, pendingApprovals },
-    expiry: { red: Number(expiry.red), orange: Number(expiry.orange), yellow: Number(expiry.yellow), green: Number(expiry.green) },
+    expiry: { red: expiry.EXPIRED, orange: expiry.URGENT, yellow: expiry.UPCOMING, green: expiry.VALID },
     totals: {
       month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount) },
       today: { sales: money(todaySales._sum.totalGross), bills: money(todayBills._sum.totalAmount), expenses: money(todayExpenses._sum.totalAmount) },

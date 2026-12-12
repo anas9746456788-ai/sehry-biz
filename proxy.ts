@@ -18,6 +18,7 @@ export async function proxy(request: NextRequest) {
        request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/") ||
        request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/") ||
        request.nextUrl.pathname === "/shops" || request.nextUrl.pathname.startsWith("/shops/") ||
+       request.nextUrl.pathname === "/alerts" || request.nextUrl.pathname.startsWith("/alerts/") ||
        request.nextUrl.pathname === "/vehicles" || request.nextUrl.pathname.startsWith("/vehicles/")) &&
       session.role !== "FULL_ACCESS_ADMIN") {
     return NextResponse.redirect(new URL("/", request.url));

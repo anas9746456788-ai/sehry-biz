@@ -101,6 +101,39 @@ async function main() {
     await prisma.bank.upsert({ where: { nameEn: bank.nameEn }, update: {}, create: bank });
   }
 
+  const positions = [
+    { nameEn: 'Shop Manager', nameAr: 'مدير فرع' },
+    { nameEn: 'Cashier', nameAr: 'أمين صندوق' },
+    { nameEn: 'Head Chef', nameAr: 'رئيس الطهاة' },
+    { nameEn: 'Cook', nameAr: 'طباخ' },
+    { nameEn: 'Kitchen Helper', nameAr: 'مساعد مطبخ' },
+    { nameEn: 'Waiter / Server', nameAr: 'نادل / مقدم طعام' },
+    { nameEn: 'Delivery Driver', nameAr: 'سائق توصيل' },
+    { nameEn: 'Driver', nameAr: 'سائق' },
+    { nameEn: 'Cleaner / Helper', nameAr: 'عامل نظافة / مساعد' },
+    { nameEn: 'Salesman', nameAr: 'بائع' },
+    { nameEn: 'Storekeeper', nameAr: 'أمين مستودع' },
+    { nameEn: 'Supervisor', nameAr: 'مشرف' },
+    { nameEn: 'Grill Master / Butcher', nameAr: 'معلم مشويات / جزار' },
+    { nameEn: 'Accountant', nameAr: 'محاسب' },
+    { nameEn: 'Office Staff', nameAr: 'موظف إداري' },
+    { nameEn: 'Other', nameAr: 'أخرى' },
+  ];
+  for (const position of positions) {
+    await prisma.jobPosition.upsert({ where: { nameEn: position.nameEn }, update: {}, create: position });
+  }
+  const departments = [
+    { nameEn: 'Operations', nameAr: 'العمليات' },
+    { nameEn: 'Kitchen', nameAr: 'المطبخ' },
+    { nameEn: 'Delivery', nameAr: 'التوصيل' },
+    { nameEn: 'Sales & Counter', nameAr: 'المبيعات وخدمة العملاء' },
+    { nameEn: 'Administration', nameAr: 'الإدارة' },
+    { nameEn: 'Finance & Accounts', nameAr: 'المالية والحسابات' },
+  ];
+  for (const department of departments) {
+    await prisma.department.upsert({ where: { nameEn: department.nameEn }, update: {}, create: department });
+  }
+
   const nationalities = [
     { nameEn: 'Saudi Arabia', nameAr: 'المملكة العربية السعودية', isoCode: 'SA' },
     { nameEn: 'India', nameAr: 'الهند', isoCode: 'IN' },
@@ -110,6 +143,25 @@ async function main() {
     { nameEn: 'Yemen', nameAr: 'اليمن', isoCode: 'YE' },
     { nameEn: 'Philippines', nameAr: 'الفلبين', isoCode: 'PH' },
     { nameEn: 'Nepal', nameAr: 'نيبال', isoCode: 'NP' },
+    { nameEn: 'Sudan', nameAr: 'السودان', isoCode: 'SD' },
+    { nameEn: 'Syria', nameAr: 'سوريا', isoCode: 'SY' },
+    { nameEn: 'Jordan', nameAr: 'الأردن', isoCode: 'JO' },
+    { nameEn: 'Sri Lanka', nameAr: 'سريلانكا', isoCode: 'LK' },
+    { nameEn: 'Indonesia', nameAr: 'إندونيسيا', isoCode: 'ID' },
+    { nameEn: 'Ethiopia', nameAr: 'إثيوبيا', isoCode: 'ET' },
+    { nameEn: 'Uganda', nameAr: 'أوغندا', isoCode: 'UG' },
+    { nameEn: 'Kenya', nameAr: 'كينيا', isoCode: 'KE' },
+    { nameEn: 'Lebanon', nameAr: 'لبنان', isoCode: 'LB' },
+    { nameEn: 'Palestine', nameAr: 'فلسطين', isoCode: 'PS' },
+    { nameEn: 'Morocco', nameAr: 'المغرب', isoCode: 'MA' },
+    { nameEn: 'Tunisia', nameAr: 'تونس', isoCode: 'TN' },
+    { nameEn: 'Turkey', nameAr: 'تركيا', isoCode: 'TR' },
+    { nameEn: 'Myanmar', nameAr: 'ميانمار', isoCode: 'MM' },
+    { nameEn: 'Afghanistan', nameAr: 'أفغانستان', isoCode: 'AF' },
+    { nameEn: 'UAE', nameAr: 'الإمارات العربية المتحدة', isoCode: 'AE' },
+    { nameEn: 'Kuwait', nameAr: 'الكويت', isoCode: 'KW' },
+    { nameEn: 'Bahrain', nameAr: 'البحرين', isoCode: 'BH' },
+    { nameEn: 'Oman', nameAr: 'عُمان', isoCode: 'OM' },
   ];
   for (const nationality of nationalities) {
     await prisma.nationality.upsert({ where: { nameEn: nationality.nameEn }, update: {}, create: nationality });
