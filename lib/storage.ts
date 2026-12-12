@@ -17,25 +17,33 @@ function safePath(segments: string[]): string {
   if (segments.length !== 2 ||
       !/^[a-z0-9-]+$/.test(segments[0]) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webp|pdf)$/.test(segments[1]) ||
-      (segments[1].endsWith(".pdf") && segments[0] !== "vehicles")) {
+      (segments[1].endsWith(".pdf") && !["vehicles", "sales"].includes(segments[0]))) {
     throw new ApiError(400, "INVALID_UPLOAD_PATH");
   }
   return path.join(root, ...segments);
 }
 
-export async function saveVehicleDocument(file: File): Promise<string> {
-  if (file.type !== "application/pdf") return saveImage(file, "vehicles", 250 * 1024);
+async function saveDocument(file: File, folder: "vehicles" | "sales"): Promise<string> {
+  if (file.type !== "application/pdf") return saveImage(file, folder, 250 * 1024);
   if (!file.size || file.size > MAX_IMAGE_BYTES) throw new ApiError(413, "FILE_TOO_LARGE");
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")) || !bytes.subarray(-1024).includes(Buffer.from("%%EOF"))) {
     throw new ApiError(415, "INVALID_PDF");
   }
-  const filename = `${randomUUID()}.pdf`, location = safePath(["vehicles", filename]);
+  const filename = `${randomUUID()}.pdf`, location = safePath([folder, filename]);
   await mkdir(path.dirname(location), { recursive: true });
   const [realRoot, realDirectory] = await Promise.all([realpath(root), realpath(path.dirname(location))]);
   assertInsideRoot(realRoot, realDirectory);
   await writeFile(path.join(realDirectory, filename), bytes, { flag: "wx" });
-  return `/api/uploads/vehicles/${filename}`;
+  return `/api/uploads/${folder}/${filename}`;
+}
+
+export async function saveVehicleDocument(file: File): Promise<string> {
+  return saveDocument(file, "vehicles");
+}
+
+export async function saveSalesDocument(file: File): Promise<string> {
+  return saveDocument(file, "sales");
 }
 
 function assertInsideRoot(realRoot: string, target: string): void {

@@ -69,6 +69,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   const display = (value: string | null | undefined) => value || "—";
   const date = (value: string | null | undefined) => value ? value.slice(0, 10) : "—";
   const name = (value: { nameEn: string; nameAr: string } | null) => value ? `${value.nameEn} / ${value.nameAr}` : "—";
+  const passportAddress = parsePassportAddress(employee?.passportAddress);
   const sections: Section[] = employee ? [
     { title: t("Personal and contact", "المعلومات الشخصية والاتصال"), rows: [
       { label: t("Employee code", "رمز الموظف"), value: employee.empCode },
@@ -91,8 +92,8 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       ...(employee.rejectionReason ? [{ label: t("Rejection reason", "سبب الرفض"), value: employee.rejectionReason }] : []),
     ] },
     { title: t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر"), rows: [
-      ...(parsePassportAddress(employee.passportAddress).legacy ? [{ label: t("Existing address", "العنوان السابق"), value: parsePassportAddress(employee.passportAddress).legacy }] : []),
-      ...addressFields.map((field) => ({ label: t(field.en, field.ar), value: display(parsePassportAddress(employee.passportAddress)[field.key]) })),
+      ...(passportAddress.legacy ? [{ label: t("Existing address", "العنوان السابق"), value: passportAddress.legacy }] : []),
+      ...addressFields.map((field) => ({ label: t(field.en, field.ar), value: display(passportAddress[field.key]) })),
       { label: t("PIN / Postal / Zip Code", "الرمز البريدي"), value: display(employee.passportZipCode) },
     ] },
     { title: t("Bank and contract", "البنك والعقد"), rows: [
@@ -137,7 +138,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   }
   async function copyAddress() {
     if (!employee) return;
-    try { await navigator.clipboard.writeText(formatPassportAddress(parsePassportAddress(employee.passportAddress), employee.passportZipCode)); setCopyStatus("copied"); }
+    try { await navigator.clipboard.writeText(formatPassportAddress(passportAddress, employee.passportZipCode)); setCopyStatus("copied"); }
     catch (cause) { console.error("Could not copy passport address:", cause); setCopyStatus("error"); }
   }
   const renderRows = (rows: Row[]) => <dl className="grid gap-3 sm:grid-cols-2">{rows.map((row) => <div key={row.label}>

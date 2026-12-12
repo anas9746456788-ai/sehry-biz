@@ -34,10 +34,20 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
       });
       if (!employee) throw new ApiError(404, "NOT_FOUND");
     }
+    if (parts[0] === "sales") {
+      const sale = await prisma.dailyPosSale.findFirst({
+        where: {
+          zReportPdfUrl: `/api/uploads/${parts.join("/")}`,
+          ...(user.role === "SHOP_MANAGER" ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}),
+        },
+        select: { id: true },
+      });
+      if (!sale) throw new ApiError(404, "NOT_FOUND");
+    }
     const image = await readImage(parts);
     return new Response(new Uint8Array(image), {
       headers: {
-        "Content-Type": parts[0] === "vehicles" && parts[1]?.endsWith(".pdf") ? "application/pdf" : "image/webp",
+        "Content-Type": ["vehicles", "sales"].includes(parts[0]) && parts[1]?.endsWith(".pdf") ? "application/pdf" : "image/webp",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",

@@ -41,9 +41,9 @@ export function EmployeeLookupDialog({ type, onClose, onCreated }: {
       setError(cause instanceof Error && cause.message === "DUPLICATE_LOOKUP" ? "DUPLICATE_LOOKUP" : "SERVER_ERROR");
     } finally { setBusy(false); }
   }
-  return <dialog ref={ref} onCancel={(event) => { if (busy) event.preventDefault(); else { event.preventDefault(); onClose(); } }}
+  return <dialog ref={ref} aria-labelledby="employee-lookup-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
     className="m-auto w-[min(90vw,28rem)] rounded-xl border border-brand-gold bg-surface p-5 text-foreground backdrop:bg-black/70">
-    <h2 className="mb-3 text-lg font-bold">{t("Add lookup", "إضافة قيمة")}</h2>
+    <h2 id="employee-lookup-title" className="mb-3 text-lg font-bold">{t("Add lookup", "إضافة قيمة")}</h2>
     {error && <p role="alert" className="mb-3 text-status-danger">{error === "DUPLICATE_LOOKUP"
       ? t("This name already exists.", "هذا الاسم موجود بالفعل.")
       : created ? t("Saved, but the list could not refresh. Retry.", "تم الحفظ، لكن تعذر تحديث القائمة. حاول مجددًا.")

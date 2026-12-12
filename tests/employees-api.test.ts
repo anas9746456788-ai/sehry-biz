@@ -5,6 +5,7 @@ import { hash } from "bcryptjs";
 import sharp from "sharp";
 import { prisma } from "../lib/prisma";
 import { removeImage } from "../lib/storage";
+import { emptyPassportAddress, parsePassportAddress, serializePassportAddress } from "../lib/passport-address";
 
 test("employee APIs enforce manager shop scope and never expose salary fields", { skip: !process.env.EMPLOYEE_TEST_URL }, async () => {
   const base = process.env.EMPLOYEE_TEST_URL!;
@@ -51,10 +52,11 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
       shops.push(shop.id);
     }
     await prisma.userShopAssignment.create({ data: { userId: manager.user.id, shopId: shops[0] } });
+    const address = { ...emptyPassportAddress(), house: "Flat 12", country: "India", emergencyPhone: "+911234" };
     const payload = { shopId: String(shops[0]), nationalityId: String(nationality.id), jobPositionId: String(position.id),
       nameEn: "Test employee", nameAr: "موظف اختبار", phoneCode: "+966", phone: "0500000000",
       isExternal: false, extEmployerName: "Ignore", extEmployerPhone: "Ignore", careOfDetails: "Care",
-      paymentMethod: "WPS_BANK", contractType: "FIXED_TERM", nationalIdNo: suffix,
+      paymentMethod: "WPS_BANK", contractType: "FIXED_TERM", nationalIdNo: suffix, passportAddress: serializePassportAddress(address), passportZipCode: "123456",
       basicSalary: "999999", housingAllowance: "88", transportAllowance: "77", otherAllowances: "66", gosiApplicable: true, approvalStatus: "APPROVED" };
     assert.equal((await call("/employees", "GET", manager.cookie)).status, 307);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, shopId: String(shops[1]) })).status, 403);
@@ -64,6 +66,8 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal(created.status, 201);
     const employee = await created.json();
     employees.push(BigInt(employee.id)); safe(employee);
+    assert.deepEqual(parsePassportAddress(employee.passportAddress), address);
+    assert.equal(employee.passportZipCode, "123456");
     assert.equal(employee.approvalStatus, "PENDING_ADMIN_APPROVAL");
     assert.equal(employee.extEmployerName, null);
     assert.equal(employee.careOfDetails, "Care");
@@ -115,7 +119,10 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal(dossier.approverName, admin.user.fullName);
     assert.equal(dossier.shop.company.companySlot, company.companySlot);
     const managerDossier = await call(`/api/employees/${employee.id}`, "GET", manager.cookie);
-    assert.equal(managerDossier.status, 200); safe(await managerDossier.json());
+    assert.equal(managerDossier.status, 200);
+    const managerData = await managerDossier.json(); safe(managerData);
+    assert.deepEqual(parsePassportAddress(managerData.passportAddress), address);
+    assert.equal(managerData.passportZipCode, "123456");
     const updatedSalary = { ...salary, basicSalary: "1100.25", gosiApplicable: false };
     assert.equal((await call(`/api/employees/${employee.id}/salary`, "PATCH", admin.cookie, updatedSalary)).status, 200);
     assert.equal((await (await call(`/api/employees/${employee.id}`, "GET", admin.cookie)).json()).grossSalary, "1351.00");

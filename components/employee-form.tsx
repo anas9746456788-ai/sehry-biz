@@ -14,7 +14,7 @@ import { addressFields, emptyPassportAddress, parsePassportAddress, serializePas
 
 const initial = {
   shopId: "", nameEn: "", nameAr: "", nationalityId: "", jobPositionId: "", departmentId: "", email: "",
-  phoneCode: "+966", phone: "", passportAddress: "", passportZipCode: "", nationalIdNo: "", saudiIdExp: "",
+  phoneCode: "+966", phone: "", passportZipCode: "", nationalIdNo: "", saudiIdExp: "",
   baladiyaExp: "", passportNo: "", passportExp: "", bankId: "", bankIban: "", paymentMethod: "WPS_BANK",
   contractType: "FIXED_TERM", isExternal: false, extEmployerName: "", extEmployerPhone: "", careOfDetails: "", careOfPhone: "",
 };
@@ -91,7 +91,7 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
         setForm({
         shopId: record.shopId, nameEn: record.nameEn, nameAr: record.nameAr, nationalityId: record.nationalityId,
         jobPositionId: record.jobPositionId, departmentId: record.departmentId ?? "", email: record.email ?? "",
-        phoneCode: record.phoneCode, phone: record.phone, passportAddress: record.passportAddress ?? "",
+        phoneCode: record.phoneCode, phone: record.phone,
         passportZipCode: record.passportZipCode ?? "", nationalIdNo: record.nationalIdNo ?? "",
         saudiIdExp: record.saudiIdExp?.slice(0, 10) ?? "", baladiyaExp: record.baladiyaExp?.slice(0, 10) ?? "",
         passportNo: record.passportNo ?? "", passportExp: record.passportExp?.slice(0, 10) ?? "", bankId: record.bankId ?? "",
