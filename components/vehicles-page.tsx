@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
@@ -21,6 +23,7 @@ type Form = typeof empty;
 type Uploads = Partial<Record<VehicleDocField, File>>;
 
 export function VehiclesPage() {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -108,7 +111,7 @@ export function VehiclesPage() {
   const driverStatus = driver ? expiryStatus(driver.saudiIdExp, Boolean(driver.nationalIdNo)) : null;
   const companyHeader = companies.find((company) => String(company.companySlot) === scope);
   const report = filtered.map((v) => ({ code: v.vehicleCode, plate: `${v.numberPlateEn} / ${v.numberPlateAr}`,
-    company: `VAT ${v.company.companySlot} — ${ar ? v.company.nameAr : v.company.nameEn}`,
+    company: ar ? v.company.nameAr : v.company.nameEn,
     shop: v.shop?.shopCode ?? "", driver: v.driver ? `${v.driver.empCode} — ${ar ? v.driver.nameAr : v.driver.nameEn}` : "",
     iqama: v.driverIqamaWarning ? statusText(v.driverIqamaWarning, ar) : "", status: statusText(v.status, ar) }));
   const columns = [{ key: "code", header: t("Code", "الرمز") }, { key: "plate", header: t("Plate", "اللوحة") },
@@ -130,7 +133,7 @@ export function VehiclesPage() {
       <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
         <LockedId label={t("Vehicle ID", "معرّف المركبة")} code={code} />
         <label>{t("VAT company", "الشركة الضريبية")}<select required className={inputClass} value={form.companyId} onChange={(e) => setForm({ ...form, companyId: e.target.value, shopId: "" })}>
-          <option value="">{t("Select", "اختر")}</option>{companies.map((c) => <option key={c.id} value={c.id}>VAT {c.companySlot} — {ar ? c.nameAr : c.nameEn}</option>)}</select></label>
+          <option value="">{t("Select", "اختر")}</option>{companies.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select></label>
         <label>{t("Shop", "الفرع")}<select className={inputClass} value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>
           <option value="">{t("None", "بدون")}</option>{shops.filter((s) => s.companyId === form.companyId).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
         <label>{t("Status", "الحالة")}<select className={inputClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
@@ -155,7 +158,7 @@ export function VehiclesPage() {
         <button type="button" className={buttonClass} disabled={busy} onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</button></div>
     </form>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-4">
-      <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}><option value="">{t("All", "الكل")}</option><option value="1">VAT 1</option><option value="2">VAT 2</option></select></label>
+      <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}><option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option></select></label>
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shop} onChange={(e) => setShop(e.target.value)}><option value="">{t("All", "الكل")}</option>{shops.map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
       <label>{t("Status", "الحالة")}<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("All", "الكل")}</option>{["ACTIVE", "MAINTENANCE", "INACTIVE"].map((s) => <option key={s} value={s}>{statusText(s, ar)}</option>)}</select></label>
       <label>{t("Search", "بحث")}<input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -169,9 +172,10 @@ export function VehiclesPage() {
         <td className="p-3"><button type="button" className={buttonClass} onClick={() => void edit(v)}>{t("Edit", "تعديل")}</button></td>
       </tr>)}</tbody></table>
       {loaded && !filtered.length && <p className="p-4 text-muted">{t("No vehicles found.", "لا توجد مركبات.")}</p>}</div>
-    <div className="print-only"><PrintLayout title={t("Vehicle directory", "دليل المركبات")} company={companyHeader}>
-      <table className="w-full text-sm"><thead><tr>{columns.map((col) => <th key={col.key} className="p-2 text-start">{col.header}</th>)}</tr></thead>
-        <tbody>{report.map((row) => <tr key={row.code}>{Object.values(row).map((value, i) => <td key={i} className="border-t p-2">{value}</td>)}</tr>)}</tbody></table>
+    <div className="print-only"><PrintLayout title={t("Vehicle directory", "دليل المركبات")} company={companyHeader} consolidated={!scope}>
+      <p data-print-summary className="mb-4">{t("Vehicles", "المركبات")}: {filtered.length}</p>
+      <table className="w-full text-sm"><thead><tr>{columns.map((col) => <th key={col.key} data-print-code={col.key === "code" ? "" : undefined} className="p-2 text-start">{col.header}</th>)}</tr></thead>
+        <tbody>{report.map((row) => <tr key={row.code}>{Object.values(row).map((value, i) => <td key={i} data-print-code={i === 0 ? "" : undefined} className="border-t p-2">{value}</td>)}</tr>)}</tbody></table>
     </PrintLayout></div>
   </section>;
 }

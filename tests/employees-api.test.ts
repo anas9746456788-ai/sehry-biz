@@ -133,6 +133,10 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal(dossier.submitterName, manager.user.fullName);
     assert.equal(dossier.approverName, admin.user.fullName);
     assert.equal(dossier.shop.company.companySlot, company.companySlot);
+    const profile = await call(`/api/employees/${employee.id}/profile`, "GET", admin.cookie);
+    assert.equal(profile.status, 200);
+    assert.equal((await profile.json()).employee.grossSalary, "1251.00");
+    assert.equal((await call(`/api/employees/${employee.id}/profile`, "GET", manager.cookie)).status, 403);
     const managerDossier = await call(`/api/employees/${employee.id}`, "GET", manager.cookie);
     assert.equal(managerDossier.status, 200);
     const managerData = await managerDossier.json(); safe(managerData);

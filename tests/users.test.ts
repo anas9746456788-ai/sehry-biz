@@ -41,3 +41,9 @@ test("new users are active by default while explicit status remains supported", 
   assert.equal(parseUserInput({ ...user, isActive: false }, true).isActive, false);
   assert.throws(() => parseUserInput(withoutStatus, false));
 });
+
+test("employee links accept valid IDs only for shop managers", () => {
+  assert.equal(parseUserInput({ ...user, employeeId: "9007199254740993" }, true).employeeId, BigInt("9007199254740993"));
+  assert.throws(() => parseUserInput({ ...user, employeeId: "-1" }, true));
+  assert.throws(() => parseUserInput({ ...user, role: "FULL_ACCESS_ADMIN", shopIds: [], employeeId: "1" }, true));
+});

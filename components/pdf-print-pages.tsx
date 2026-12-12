@@ -22,7 +22,7 @@ export function PdfPrintPages({ url, onResult }: { url: string; onResult: (url: 
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-        canvas.className = "mx-auto block max-h-[250mm] max-w-full break-before-page break-inside-avoid";
+        canvas.className = "mx-auto block max-h-56 max-w-full break-inside-avoid object-contain";
         const context = canvas.getContext("2d");
         if (!context) throw new Error("Canvas is unavailable.");
         await page.render({ canvas, canvasContext: context, viewport, background: "#ffffff" }).promise;

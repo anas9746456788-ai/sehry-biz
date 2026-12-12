@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { PrintLayout } from "@/components/print-layout";
@@ -11,6 +11,7 @@ import type { UserRecord } from "@/lib/users";
 
 type User = JsonSafe<UserRecord>;
 type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; company: { companySlot: number; nameEn: string; nameAr: string } };
+type Employee = { id: string; empCode: string; nameEn: string; nameAr: string; shopId: string; shop: { shopCode: string; nameEn: string; nameAr: string } };
 type Form = {
   username: string;
   fullName: string;
@@ -19,55 +20,82 @@ type Form = {
   preferredLang: "en" | "ar";
   isActive: boolean;
   shopIds: string[];
+  employeeId: string;
 };
 
 const emptyForm: Form = {
   username: "", fullName: "", password: "", role: "SHOP_MANAGER",
-  preferredLang: "en", isActive: true, shopIds: [],
+  preferredLang: "en", isActive: true, shopIds: [], employeeId: "",
 };
 const inputClass = "mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground outline-brand-gold";
 const buttonClass = "rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium hover:border-brand-gold";
 
-async function fetchUsers(): Promise<{ users: User[]; shops: Shop[] }> {
+function employeeForm(employee: Employee): Form {
+  return { ...emptyForm, employeeId: employee.id, username: employee.empCode.toLowerCase(), fullName: employee.nameEn, shopIds: [employee.shopId] };
+}
+
+async function fetchUsers(): Promise<{ users: User[]; shops: Shop[]; employees: Employee[] }> {
   const response = await fetch("/api/users", { cache: "no-store" });
   if (!response.ok) throw new Error(`Could not load users (${response.status}).`);
   return response.json();
 }
 
-export function UsersPage({ currentUserId }: { currentUserId: string }) {
+export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId: string; initialEmployeeId?: string }) {
   const { language } = useLanguage();
   const ar = language === "ar";
+  const [initialArabic] = useState(ar);
   const [users, setUsers] = useState<User[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employeeQuery, setEmployeeQuery] = useState("");
   const [form, setForm] = useState<Form>(emptyForm);
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const employeeLabel = (employee: Employee) => `${employee.empCode} — ${ar ? employee.nameAr : employee.nameEn} — ${ar ? employee.shop.nameAr : employee.shop.nameEn}`;
 
   const load = useCallback(async () => {
     const data = await fetchUsers();
     setUsers(data.users);
     setShops(data.shops);
+    setEmployees(data.employees);
   }, []);
 
   useEffect(() => {
     fetchUsers().then((data) => {
       setUsers(data.users);
       setShops(data.shops);
+      setEmployees(data.employees);
+      if (initialEmployeeId !== undefined) {
+        const employee = data.employees.find((item) => item.id === initialEmployeeId);
+        if (employee) {
+          setForm(employeeForm(employee));
+          setEmployeeQuery(`${employee.empCode} — ${initialArabic ? employee.nameAr : employee.nameEn} — ${initialArabic ? employee.shop.nameAr : employee.shop.nameEn}`);
+        } else {
+          setError("INVALID_EMPLOYEE");
+        }
+        setShowForm(true);
+      }
     }).catch((error: unknown) => {
       console.error("Could not load users:", error);
       setError("LOAD_FAILED");
     }).finally(() => setLoading(false));
-  }, []);
+  }, [initialEmployeeId, initialArabic]);
+
+  useEffect(() => {
+    if (showForm && dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
+  }, [showForm]);
 
   function edit(user: User) {
     setForm({
       username: user.username, fullName: user.fullName, password: "",
       role: user.role.roleCode === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER",
       preferredLang: user.preferredLang === "ar" ? "ar" : "en",
-      isActive: user.isActive, shopIds: user.shopAssignments.map((item) => item.shopId),
+      isActive: user.isActive, shopIds: user.shopAssignments.map((item) => item.shopId), employeeId: "",
     });
     setEditing(user.id);
     setShowForm(true);
@@ -76,13 +104,17 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editing && form.role === "SHOP_MANAGER" && employeeQuery.trim() && !form.employeeId) {
+      setError("INVALID_EMPLOYEE");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const response = await fetch(editing ? `/api/users/${editing}` : "/api/users", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(editing ? { ...form, employeeId: undefined } : form),
       });
       if (!response.ok) {
         const body: { error?: string } = await response.json();
@@ -106,8 +138,8 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   }
 
   const roleName = (role: string) => role === "FULL_ACCESS_ADMIN"
-    ? (ar ? "مدير النظام" : "Admin")
-    : (ar ? "مدير الفرع" : "Shop Manager");
+    ? (ar ? "مدير النظام" : "Full Access Admin")
+    : (ar ? "مدير محل" : "Shop Manager");
   const statusName = (active: boolean) => active
     ? (ar ? "نشط" : "Active") : (ar ? "غير نشط" : "Inactive");
 
@@ -146,6 +178,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     DUPLICATE_USERNAME: ["Username already exists.", "اسم المستخدم موجود بالفعل."],
     INVALID_INPUT: ["Check the fields. Passwords must be at least 8 characters and at most 72 UTF-8 bytes.", "تحقق من الحقول. يجب أن تتكون كلمة المرور من 8 أحرف على الأقل و72 بايت كحد أقصى."],
     INVALID_SHOPS: ["The selected shops are invalid.", "الفروع المحددة غير صالحة."],
+    INVALID_EMPLOYEE: ["Select an active employee.", "اختر موظفاً نشطاً."],
     CANNOT_DISABLE_SELF: ["You cannot deactivate or demote your own account.", "لا يمكنك تعطيل حسابك أو تغيير دورك."],
     CONCURRENT_UPDATE: ["Another update occurred. Reload and try again.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
     LOAD_FAILED: ["Could not load users.", "تعذر تحميل المستخدمين."],
@@ -161,17 +194,38 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={print} disabled={loading}>{ar ? "طباعة / PDF" : "Print / PDF"}</button>
           <button type="button" className={buttonClass} onClick={downloadExcel} disabled={loading}>{ar ? "تصدير Excel" : "Export Excel"}</button>
-          <button type="button" className="rounded-lg bg-brand-gold px-3 py-2 text-sm font-semibold text-brand-navy"
-            onClick={() => { setEditing(null); setForm(emptyForm); setError(""); setShowForm(true); }}>
+          <button type="button" disabled={loading} className="rounded-lg bg-brand-gold px-3 py-2 text-sm font-semibold text-brand-navy disabled:opacity-60"
+            onClick={() => { setEditing(null); setForm(emptyForm); setEmployeeQuery(""); setError(""); setShowForm(true); }}>
             {ar ? "إضافة مستخدم" : "Add user"}
           </button>
         </div>
       </div>
-      {error && <p role="alert" className="mb-4 text-status-danger">{message[ar ? 1 : 0]}</p>}
+      {error && !showForm && <p role="alert" className="mb-4 text-status-danger">{message[ar ? 1 : 0]}</p>}
       {showForm && (
-        <form onSubmit={submit} className="mb-6 space-y-4 rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-lg font-semibold">{editing ? (ar ? "تعديل المستخدم" : "Edit user") : (ar ? "مستخدم جديد" : "New user")}</h2>
+        <dialog ref={dialogRef} aria-labelledby="user-form-title" onCancel={(event) => { event.preventDefault(); if (!busy) setShowForm(false); }}
+          className="m-auto max-h-[90vh] w-[min(94vw,48rem)] overflow-y-auto rounded-xl border border-brand-gold bg-surface p-5 text-foreground backdrop:bg-black/70">
+        <form onSubmit={submit} className="space-y-4">
+          <h2 id="user-form-title" className="text-lg font-semibold">{editing ? (ar ? "تعديل المستخدم" : "Edit user") : (ar ? "مستخدم جديد" : "New user")}</h2>
+          {error && <p role="alert" className="text-status-danger">{message[ar ? 1 : 0]}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-medium">{ar ? "الدور" : "Role"}
+              <select className={inputClass} value={form.role} disabled={editing === currentUserId}
+                onChange={(event) => { setEmployeeQuery(""); setForm({ ...form, role: event.target.value === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER", shopIds: [], employeeId: "" }); }}>
+                <option value="SHOP_MANAGER">{ar ? "مدير محل" : "Shop Manager"}</option>
+                <option value="FULL_ACCESS_ADMIN">{ar ? "مدير النظام" : "Full Access Admin"}</option>
+              </select>
+            </label>
+            {!editing && form.role === "SHOP_MANAGER" && <label className="text-sm font-medium">{ar ? "اختر الموظف / مدير المحل" : "Select Shop Manager / Employee"}
+              <input list="manager-employees" className={inputClass} value={employeeQuery} autoComplete="off"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setEmployeeQuery(value);
+                  const selected = employees.find((employee) => employeeLabel(employee) === value);
+                  if (selected) setForm({ ...form, employeeId: selected.id, fullName: selected.nameEn, username: selected.empCode.toLowerCase(), shopIds: [selected.shopId] });
+                  else setForm({ ...form, employeeId: "", ...(form.employeeId ? { fullName: "", username: "", shopIds: [] } : {}) });
+                }} />
+              <datalist id="manager-employees">{employees.map((employee) => <option key={employee.id} value={employeeLabel(employee)} />)}</datalist>
+            </label>}
             <label className="text-sm font-medium">{ar ? "اسم المستخدم" : "Username"}
               <input required maxLength={100} className={inputClass} value={form.username}
                 onChange={(event) => setForm({ ...form, username: event.target.value })} />
@@ -183,13 +237,6 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
             <PasswordInput label={editing ? (ar ? "كلمة مرور جديدة (اختياري)" : "New password (optional)") : (ar ? "كلمة المرور" : "Password")}
               required={!editing} minLength={8} autoComplete="new-password" className={inputClass} value={form.password}
                 onChange={(event) => setForm({ ...form, password: event.target.value })} />
-            <label className="text-sm font-medium">{ar ? "الدور" : "Role"}
-              <select className={inputClass} value={form.role} disabled={editing === currentUserId}
-                onChange={(event) => setForm({ ...form, role: event.target.value === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER", shopIds: [] })}>
-                <option value="FULL_ACCESS_ADMIN">{ar ? "مدير النظام" : "Full Access Admin"}</option>
-                <option value="SHOP_MANAGER">{ar ? "مدير الفرع" : "Shop Manager"}</option>
-              </select>
-            </label>
             <label className="text-sm font-medium">{ar ? "اللغة المفضلة" : "Preferred language"}
               <select className={inputClass} value={form.preferredLang}
                 onChange={(event) => setForm({ ...form, preferredLang: event.target.value === "ar" ? "ar" : "en" })}>
@@ -210,7 +257,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
                 <input type="checkbox" checked={form.shopIds.includes(shop.id)}
                   onChange={(event) => setForm({ ...form, shopIds: event.target.checked
                     ? [...form.shopIds, shop.id] : form.shopIds.filter((id) => id !== shop.id) })} />
-                {shop.shopCode} — {ar ? shop.nameAr : shop.nameEn} — VAT {shop.company.companySlot} ({ar ? shop.company.nameAr : shop.company.nameEn})
+                {shop.shopCode} — {ar ? shop.nameAr : shop.nameEn} — {ar ? shop.company.nameAr : shop.company.nameEn}
               </label>)}
           </fieldset>}
           <div className="flex gap-2">
@@ -218,17 +265,20 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
             <button type="button" className={buttonClass} onClick={() => setShowForm(false)}>{ar ? "إلغاء" : "Cancel"}</button>
           </div>
         </form>
+        </dialog>
       )}
       <div className="overflow-x-auto rounded-xl border border-border bg-surface">
         {loading ? <p className="p-4 text-muted">{ar ? "جارٍ التحميل..." : "Loading..."}</p> : (
           <table className="w-full text-start text-sm">
             <thead className="border-b border-border text-start">
-              <tr>{[ar ? "اسم المستخدم" : "Username", ar ? "الاسم الكامل" : "Full name", ar ? "الدور" : "Role", ar ? "الحالة" : "Status", ""].map((heading, index) =>
+              <tr>{[ar ? "اسم المستخدم" : "Username", ar ? "الاسم الكامل" : "Full name", ar ? "الدور" : "Role", ar ? "الفروع المعينة" : "Assigned shops", ar ? "الحالة" : "Status", ""].map((heading, index) =>
                 <th key={index} className="p-3 text-start">{heading}</th>)}</tr>
             </thead>
             <tbody>{users.map((user) => <tr key={user.id} className="border-b border-border last:border-0">
               <td className="p-3">{user.username}</td><td className="p-3">{user.fullName}</td>
-              <td className="p-3">{roleName(user.role.roleCode)}</td><td className="p-3">{statusName(user.isActive)}</td>
+              <td className="p-3">{roleName(user.role.roleCode)}</td>
+              <td className="p-3">{user.shopAssignments.map((assignment) => shops.find((shop) => shop.id === assignment.shopId)).filter((shop): shop is Shop => Boolean(shop)).map((shop) => ar ? shop.nameAr : shop.nameEn).join("، ") || "—"}</td>
+              <td className="p-3">{statusName(user.isActive)}</td>
               <td className="p-3"><button type="button" className={buttonClass} onClick={() => edit(user)}>{ar ? "تعديل" : "Edit"}</button></td>
             </tr>)}</tbody>
           </table>

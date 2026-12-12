@@ -59,9 +59,9 @@ export function SuppliersPage() {
   const columns = [{ key: "nameEn", header: t("English name", "الاسم بالإنجليزية") }, { key: "nameAr", header: t("Arabic name", "الاسم بالعربية") },
     { key: "vatTrn", header: t("VAT number", "الرقم الضريبي") }, { key: "phone", header: t("Phone", "الهاتف") }, { key: "status", header: t("Status", "الحالة") }];
   const data = filtered.map((s) => ({ nameEn: s.nameEn, nameAr: s.nameAr ?? "", vatTrn: s.vatTrn, phone: s.phone ?? "", status: s.status === "ACTIVE" ? t("Active", "نشط") : t("Inactive", "غير نشط") }));
-  const table = (actions: boolean) => <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th className="border-b border-border p-2 text-start" key={c.key}>{c.header}</th>)}
+  const table = (actions: boolean) => <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th className="border-b border-border p-2 text-start" data-print-code={["vatTrn", "phone"].includes(c.key) ? "" : undefined} key={c.key}>{c.header}</th>)}
     {actions && <th className="border-b border-border p-2 text-start">{t("Actions", "الإجراءات")}</th>}</tr></thead><tbody>
-    {data.map((row, i) => <tr key={filtered[i].id}>{columns.map((c) => <td className="border-b border-border p-2" key={c.key}>{row[c.key as keyof typeof row]}</td>)}
+    {data.map((row, i) => <tr key={filtered[i].id}>{columns.map((c) => <td className="border-b border-border p-2" data-print-code={["vatTrn", "phone"].includes(c.key) ? "" : undefined} key={c.key}>{row[c.key as keyof typeof row]}</td>)}
       {actions && <td className="border-b border-border p-2"><div className="flex gap-2"><button className="underline" onClick={() => setEditing(filtered[i])}>{t("Edit", "تعديل")}</button><button className="underline" onClick={() => void remove(filtered[i])}>{t("Delete", "حذف")}</button></div></td>}</tr>)}</tbody></table>;
   async function remove(s: Supplier) {
     if (!window.confirm(t("Delete this supplier?", "هل تريد حذف المورد؟"))) return;

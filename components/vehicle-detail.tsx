@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, responseError } from "@/components/company-shared";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout } from "@/components/print-layout";
 import { expiryStatus, statusClass, statusText, vehicleDocuments } from "@/components/vehicle-shared";
 import type { Vehicle } from "@/components/vehicle-shared";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
@@ -43,7 +43,7 @@ export function VehicleDetail({ id }: { id: string }) {
     { label: t("Vehicle code", "رمز المركبة"), value: vehicle.vehicleCode },
     { label: t("English plate", "اللوحة بالإنجليزية"), value: vehicle.numberPlateEn },
     { label: t("Arabic plate", "اللوحة بالعربية"), value: vehicle.numberPlateAr },
-    { label: t("VAT company", "الشركة الضريبية"), value: `VAT ${vehicle.company.companySlot} — ${vehicle.company.nameEn} / ${vehicle.company.nameAr}` },
+    { label: t("VAT company", "الشركة الضريبية"), value: ar ? vehicle.company.nameAr : vehicle.company.nameEn },
     { label: t("Shop", "الفرع"), value: vehicle.shop ? `${vehicle.shop.shopCode} — ${vehicle.shop.nameEn} / ${vehicle.shop.nameAr}` : "—" },
     { label: t("Status", "الحالة"), value: statusText(vehicle.status, ar) },
     { label: t("Driver", "السائق"), value: vehicle.driver ? `${vehicle.driver.empCode} — ${vehicle.driver.nameEn} / ${vehicle.driver.nameAr}` : "—" },
@@ -88,19 +88,18 @@ export function VehicleDetail({ id }: { id: string }) {
               : <p className="text-muted">{t("Not uploaded", "لم يتم الرفع")}</p>}
           </div>;
         })}</div></article>
-      <div className="print-only"><PrintLayout title={t("Vehicle details", "تفاصيل المركبة")} company={vehicle.company}>
-        {fields}<h2 className="mt-4 border-b border-brand-gold font-bold">{t("Documents", "الوثائق")}</h2>
-        <div className="grid grid-cols-2 gap-3">{vehicleDocuments.filter((doc) => !vehicle[doc.field]?.endsWith(".pdf")).map((doc) => {
+      <div className="print-only"><PrintLayout title={t("Vehicle details", "تفاصيل المركبة")} company={vehicle.company} reference={vehicle.vehicleCode}
+        subtitle={vehicle.shop ? `${vehicle.shop.shopCode} — ${ar ? vehicle.shop.nameAr : vehicle.shop.nameEn}` : undefined}>
+        <div className="print-identity"><div><strong>{vehicle.vehicleCode} — {vehicle.numberPlateEn} / {vehicle.numberPlateAr}</strong>
+          <p>{vehicle.shop ? `${vehicle.shop.shopCode} — ${ar ? vehicle.shop.nameAr : vehicle.shop.nameEn}` : "—"}</p><p>{statusText(vehicle.status, ar)}</p></div></div>
+        <PrintInfoCard title={t("Basic information", "البيانات الأساسية")}>{fields}</PrintInfoCard>
+        <section data-print-section={t("Documents", "الوثائق")}><h2 className="mt-4 border-b border-brand-gold font-bold">{t("Documents", "الوثائق")}</h2>
+        <div className="print-attachments">{vehicleDocuments.map((doc) => {
           const url = vehicle[doc.field], title = t(doc.en, doc.ar);
-          return <div key={doc.field} className="break-inside-avoid"><p className="font-bold">{title} — {vehicle[doc.expiry]?.slice(0, 10) ?? "—"}</p>
-            {url ? <Image src={url} alt={title} width={400} height={300} unoptimized className="max-h-48 w-auto object-contain" />
+          return <div key={doc.field}><p className="font-bold">{title} — {vehicle[doc.expiry]?.slice(0, 10) ?? "—"}</p>
+            {url ? url.endsWith(".pdf") ? <PdfPrintPages url={url} onResult={onPdfResult} /> : <Image src={url} alt={title} width={400} height={300} unoptimized className="max-h-48 w-auto object-contain" />
               : <p>{t("Not uploaded", "لم يتم الرفع")}</p>}</div>;
-        })}</div>
-        {vehicleDocuments.map((doc) => {
-          const url = vehicle[doc.field];
-          return url?.endsWith(".pdf") ? <section key={doc.field}><p className="font-bold">{t(doc.en, doc.ar)} — {vehicle[doc.expiry]?.slice(0, 10) ?? "—"}</p>
-            <PdfPrintPages url={url} onResult={onPdfResult} /></section> : null;
-        })}
+        })}</div></section>
       </PrintLayout></div>
     </>}
   </section>;

@@ -1,9 +1,11 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
-import { PrintCompanyHeader, PrintLayout } from "@/components/print-layout";
+import { PrintCompanyHeader, PrintLayout, PrintSummary } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 
 type Company = { id: string; companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null };
@@ -46,6 +48,7 @@ function AdvanceActions({ row, onSaved }: { row: Advance; onSaved: () => void })
 }
 
 export function StaffLedgerPage() {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const [scope, setScope] = useState("all"), [shopFilter, setShopFilter] = useState(""), [empFilter, setEmpFilter] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
   const [data, setData] = useState<Data | null>(null), [loadedKey, setLoadedKey] = useState(""), [revision, setRevision] = useState(0), [error, setError] = useState("");
@@ -93,9 +96,9 @@ export function StaffLedgerPage() {
     return [...statement, ...leaves].sort((a, b) => a.date.localeCompare(b.date));
   };
   const table = (company?: Company) => <table className="w-full text-start text-sm"><thead><tr>{dateColumns.map((column) =>
-    <th key={column.key} className="border-b border-border p-2 text-start">{column.header}</th>)}</tr></thead><tbody>
-    {rowsFor(company).map((row, i) => <tr key={`${row.date}-${i}`}>{dateColumns.map((column) => <td key={column.key} className="border-b border-border p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}
-  </tbody></table>;
+    <th key={column.key} data-print-numeric={["amount", "balance"].includes(column.key) ? "" : undefined} data-print-code={column.key === "date" ? "" : undefined} className="border-b border-border p-2 text-start">{column.header}</th>)}</tr></thead><tbody>
+    {rowsFor(company).map((row, i) => <tr key={`${row.date}-${i}`}>{dateColumns.map((column) => <td key={column.key} data-print-numeric={["amount", "balance"].includes(column.key) ? "" : undefined} data-print-code={column.key === "date" ? "" : undefined} className="border-b border-border p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}
+  </tbody>{company && data && <tfoot><tr>{dateColumns.map((column) => <td key={column.key} data-print-numeric={["amount", "balance"].includes(column.key) ? "" : undefined} className="border-t p-2 font-bold">{column.key === "type" ? t("Closing balance", "الرصيد الختامي") : column.key === "balance" ? data.companyTotals.find((v) => v.companyId === company.id)?.closing ?? "—" : ""}</td>)}</tr></tfoot>}</table>;
   async function excel() {
     try { await exportToXlsx({ columns: dateColumns, rows: [
       { date: from, employee: "", shop: "", type: t("Opening balance", "الرصيد الافتتاحي"), amount: "", balance: data?.totals.opening ?? "", remarks: "" },
@@ -110,10 +113,10 @@ export function StaffLedgerPage() {
       <div className="flex gap-2"><button type="button" className={buttonClass} onClick={print} disabled={!data || loadedKey !== key}>{t("Print A4", "طباعة A4")}</button>
         <button type="button" className={buttonClass} onClick={() => void excel()} disabled={!data || loadedKey !== key}>{t("Export Excel", "تصدير Excel")}</button></div></div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="flex flex-wrap gap-2 rounded-xl border border-brand-gold/40 bg-brand-navy p-2">
-      {["all", "slot1", "slot2"].map((item) => <button key={item} type="button" aria-pressed={scope === item}
+      {["all", "slot1", "slot2"].map((item) => <button key={item} type="button" aria-pressed={scope === item} title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}
         onClick={() => { setScope(item); setShopFilter(""); setEmpFilter(""); setShopId(""); setEmpId(""); }}
-        className={`rounded-lg px-4 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
-        {item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? "1" : "2"}`}</button>)}</div>
+        className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
+        {item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
     {error && <p role="alert" className="text-status-danger">{error === "DUPLICATE_LEAVE" ? t("A leave entry already exists for this employee and date.", "توجد إجازة مسجلة لهذا الموظف والتاريخ.")
       : error === "UNRECONCILED_LEDGER" || error === "INVALID_LEDGER" ? t("An advance balance needs reconciliation before the statement can be shown.", "يجب تسوية رصيد سلفة قبل عرض الكشف.")
       : t("Could not complete the request. Check the details and try again.", "تعذر إكمال العملية. تحقق من البيانات وحاول مجددًا.")}</p>}
@@ -161,10 +164,13 @@ export function StaffLedgerPage() {
       </article>
       <article className="overflow-x-auto rounded-xl border border-border bg-surface p-4"><h2 className="text-lg font-bold">{statementTitle}</h2>
         <p className="my-2 text-sm text-muted">{t("Opening balance", "الرصيد الافتتاحي")}: {data.totals.opening} · {t("Closing balance", "الرصيد الختامي")}: {data.totals.closing} {t("SAR", "ر.س")}</p>{table()}</article>
-      <div className="print-only"><PrintLayout title={statementTitle}>
+      <div className="print-only"><PrintLayout title={statementTitle} company={data.companies.length === 1 ? data.companies[0] : undefined}
+        consolidated={data.companies.length > 1} subtitle={`${from || "—"} - ${to || "—"}`}>
         {data.companies.map((company) => <section key={company.id} className="mb-8"><PrintCompanyHeader company={company} />
           <p>{t("Period", "الفترة")}: {from || "—"} - {to || "—"}</p>
-          <p className="mb-4">{t("Opening balance", "الرصيد الافتتاحي")}: {data.companyTotals.find((v) => v.companyId === company.id)?.opening} · {t("Closing balance", "الرصيد الختامي")}: {data.companyTotals.find((v) => v.companyId === company.id)?.closing} {t("SAR", "ر.س")}</p>
+          <PrintSummary items={[
+            { label: t("Opening balance", "الرصيد الافتتاحي"), value: `${data.companyTotals.find((v) => v.companyId === company.id)?.opening ?? "—"} ${t("SAR", "ر.س")}` },
+            { label: t("Closing balance", "الرصيد الختامي"), value: `${data.companyTotals.find((v) => v.companyId === company.id)?.closing ?? "—"} ${t("SAR", "ر.س")}` }]} />
           {table(company)}</section>)}
       </PrintLayout></div>
     </>}

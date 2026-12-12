@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -14,6 +16,7 @@ import type { JsonSafe } from "@/lib/serialize";
 type Alerts = JsonSafe<Awaited<ReturnType<typeof getAlerts>>>;
 
 export function AlertsPage() {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
@@ -49,7 +52,7 @@ export function AlertsPage() {
   function change(action: () => void) { setLoading(true); action(); }
   const company = scope === "all" ? undefined : data?.companies.find((item) => item.companySlot === (scope === "slot1" ? 1 : 2));
   const scopeName = scope === "all" ? t("All / Consolidated", "الكل / موحد")
-    : `${t("VAT ID", "الرقم الضريبي")} ${scope === "slot1" ? 1 : 2}${company ? ` — ${ar ? company.nameAr : company.nameEn}` : ""}`;
+    : nameForSlot(scope === "slot1" ? 1 : 2);
   const columns = [
     { key: "entity", header: t("Entity", "النوع"), width: 16 },
     { key: "code", header: t("Code", "الرمز"), width: 18 },
@@ -65,7 +68,7 @@ export function AlertsPage() {
     entity: item.entityType === "EMPLOYEE" ? t("Employee", "موظف") : t("Vehicle", "مركبة"),
     code: item.code, name: ar ? item.nameAr : item.nameEn,
     shop: item.shop ? `${item.shop.shopCode} — ${ar ? item.shop.nameAr : item.shop.nameEn}` : "—",
-    company: `${item.company.companySlot} — ${ar ? item.company.nameAr : item.company.nameEn}`,
+    company: ar ? item.company.nameAr : item.company.nameEn,
     document: item.documentLabel[language], expiry: item.expiryDate.slice(0, 10),
     days: item.daysRemaining, severity: expiryLabels[item.severity][language], severityClass: expiryLabels[item.severity].className, detailUrl: item.detailUrl,
   }));
@@ -77,10 +80,10 @@ export function AlertsPage() {
     try { exportToPdf(); } catch (cause) { console.error("Could not print expiry alerts:", cause); setError(true); }
   }
   const table = <table className="w-full border-collapse text-start text-sm">
-    <thead><tr>{columns.map((column) => <th key={column.key} className="border-b border-border p-2 text-start">{column.header}</th>)}
+    <thead><tr>{columns.map((column) => <th key={column.key} data-print-numeric={column.key === "days" ? "" : undefined} data-print-code={["code", "expiry"].includes(column.key) ? "" : undefined} className="border-b border-border p-2 text-start">{column.header}</th>)}
       <th className="border-b border-border p-2 text-start print:hidden">{t("Record", "السجل")}</th></tr></thead>
     <tbody>{rows.map((row) => <tr key={`${row.detailUrl}-${row.document}`}>
-      {columns.map((column) => <td key={column.key} className={`border-b border-border p-2 ${column.key === "severity" ? row.severityClass : ""}`}>{row[column.key as keyof typeof row]}</td>)}
+      {columns.map((column) => <td key={column.key} data-print-numeric={column.key === "days" ? "" : undefined} data-print-code={["code", "expiry"].includes(column.key) ? "" : undefined} className={`border-b border-border p-2 ${column.key === "severity" ? row.severityClass : ""}`}>{row[column.key as keyof typeof row]}</td>)}
       <td className="border-b border-border p-2 print:hidden"><Link className="underline hover:text-brand-gold" href={row.detailUrl}>{t("Open record", "فتح السجل")}</Link></td>
     </tr>)}{!rows.length && <tr><td className="p-3" colSpan={columns.length + 1}>{t("No matching alerts.", "لا توجد تنبيهات مطابقة.")}</td></tr>}</tbody>
   </table>;
@@ -99,10 +102,10 @@ export function AlertsPage() {
       </button>)}
     </div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="mb-4 flex flex-wrap gap-2 rounded-xl bg-brand-navy p-2">
-      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value}
+      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(value === "slot1" ? 1 : 2)}
         onClick={() => { if (scope !== value) change(() => { setScope(value); setShopId(""); }); }}
-        className={`rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
-        {value === "all" ? t("All / Consolidated", "الكل / موحد") : `${t("VAT ID", "الرقم الضريبي")} ${value === "slot1" ? 1 : 2}`}</button>)}
+        className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
+        {value === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(value === "slot1" ? 1 : 2)}</button>)}
     </div>
     <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label>{t("Entity", "النوع")}<select className={inputClass} value={entityType} onChange={(e) => change(() => setEntityType(e.target.value))}>
@@ -116,6 +119,7 @@ export function AlertsPage() {
     {severity !== "ALL" && <button className={`${buttonClass} mb-3`} type="button" onClick={() => change(() => setSeverity("ALL"))}>{t("Show all statuses", "عرض جميع الحالات")}</button>}
     {loading && <p role="status" className="mb-3 text-muted">{t("Loading alerts...", "جارٍ تحميل التنبيهات...")}</p>}
     {data && !loading && <><div className="overflow-x-auto rounded-xl border border-border bg-surface">{table}</div>
-      <div className="print-only"><PrintLayout title={`${t("Expiry alerts", "تنبيهات انتهاء الوثائق")} — ${scopeName}`} company={company}>{table}</PrintLayout></div></>}
+      <div className="print-only"><PrintLayout title={`${t("Expiry alerts", "تنبيهات انتهاء الوثائق")} — ${scopeName}`} company={company} consolidated={scope === "all"}>
+        <div data-print-summary className="mb-4 flex flex-wrap gap-4">{expirySeverities.map((level) => <span key={level}>{expiryLabels[level][language]}: {data.summary[level]}</span>)}</div>{table}</PrintLayout></div></>}
   </section>;
 }

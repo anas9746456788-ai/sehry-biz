@@ -4,6 +4,7 @@ import { parseId, validPassword } from "@/lib/auth";
 
 export const userSelect = {
   id: true,
+  empId: true,
   username: true,
   fullName: true,
   preferredLang: true,
@@ -27,6 +28,7 @@ export type UserInput = {
   preferredLang: "en" | "ar";
   isActive: boolean;
   shopIds: bigint[];
+  employeeId?: bigint;
 };
 
 export function parseUserInput(body: unknown, creating: boolean): UserInput {
@@ -45,6 +47,11 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
   if (creating && (typeof data.password !== "string" || !validPassword(data.password))) {
     throw new ApiError(400, "INVALID_INPUT");
   }
+  const employeeId = data.employeeId === undefined || data.employeeId === "" ? undefined
+    : typeof data.employeeId === "string" ? parseId(data.employeeId) : null;
+  if (employeeId === null || (employeeId && data.role !== "SHOP_MANAGER")) {
+    throw new ApiError(400, "INVALID_EMPLOYEE");
+  }
   const shopIds = data.shopIds.map((id: unknown) => typeof id === "string" ? parseId(id) : null);
   if (shopIds.some((id) => id === null) ||
       new Set(data.shopIds).size !== data.shopIds.length ||
@@ -59,6 +66,7 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
     preferredLang: data.preferredLang,
     isActive: data.isActive !== false,
     shopIds: shopIds.filter((id): id is bigint => id !== null),
+    employeeId,
   };
 }
 

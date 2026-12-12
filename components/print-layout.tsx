@@ -1,5 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { useOptionalCompanyLabels } from "@/components/company-labels";
+import { useLanguage } from "@/components/app-shell";
 
 export type PrintCompany = {
   nameEn: string;
@@ -12,16 +16,37 @@ export type PrintCompany = {
 type PrintLayoutProps = {
   children: ReactNode;
   company?: PrintCompany;
-  format?: "a4" | "thermal";
+  format?: "a4" | "thermal" | "labels" | "cards";
   title: string;
+  companyHeaders?: boolean;
+  consolidated?: boolean;
+  subtitle?: string;
+  reference?: string;
+  signatures?: boolean;
+  signatureLabels?: string[];
+  profile?: boolean;
+  appendix?: ReactNode;
 };
 
 export function PrintCompanyHeader({ company }: { company: PrintCompany }) {
-  return <header className="print-layout__company-header" style={{ borderBottomColor: "#C89B3C" }}>
-    {company.logoUrl ? <Image src={company.logoUrl} alt={`${company.nameEn} logo`} width={60} height={60} unoptimized className="print-layout__company-logo" /> : null}
-    <div className="print-layout__company-names"><p>{company.nameEn}</p><p lang="ar" dir="rtl">{company.nameAr}</p></div>
-    <dl className="print-layout__company-details"><div><dt>VAT TRN</dt><dd>{company.vatTrn}</dd></div><div><dt>CR No.</dt><dd>{company.crNumber}</dd></div></dl>
+  return <header className="print-layout__company-header">
+    <div className="print-layout__company-en" dir="ltr"><strong>{company.nameEn}</strong><p>CR No. {company.crNumber}</p><p>VAT TRN {company.vatTrn}</p></div>
+    <div className="print-layout__logo-box">{company.logoUrl && <Image src={company.logoUrl} alt={`${company.nameEn} logo`} width={140} height={64} unoptimized className="print-layout__company-logo" />}</div>
+    <div className="print-layout__company-ar" lang="ar" dir="rtl"><strong>{company.nameAr}</strong><p>السجل التجاري {company.crNumber}</p><p>الرقم الضريبي {company.vatTrn}</p></div>
   </header>;
+}
+
+export function PrintSummary({ items }: { items: { label: string; value: string }[] }) {
+  return <div data-print-summary className="print-summary">{items.map((item) => <div key={item.label}><span>{item.label}</span><strong>{item.value}</strong></div>)}</div>;
+}
+
+export function PrintInfoCard({ title, children }: { title: string; children: ReactNode }) {
+  return <section data-print-section={title} className="print-info-card"><h2>{title}</h2><div className="print-info-card__body">{children}</div></section>;
+}
+
+export function PrintTotals({ title, items }: { title: string; items: { label: string; value: string }[] }) {
+  return <section data-print-section={title} className="print-totals"><h2>{title}</h2>{items.map((item, index) =>
+    <div key={item.label} className={index === items.length - 1 ? "print-totals__grand" : ""}><span>{item.label}</span><strong>{item.value} SAR</strong></div>)}</section>;
 }
 
 export function PrintLayout({
@@ -29,17 +54,44 @@ export function PrintLayout({
   company,
   format = "a4",
   title,
+  companyHeaders = true,
+  consolidated = true,
+  subtitle,
+  reference,
+  signatures = true,
+  signatureLabels,
+  profile = false,
+  appendix,
 }: PrintLayoutProps) {
+  const labels = useOptionalCompanyLabels();
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  if (format === "labels") {
+    return <article className="print-layout print-layout--labels" data-print-layout data-label-sheet aria-label={title}
+      style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}>{children}</article>;
+  }
+  if (format === "cards") {
+    return <article className="print-layout print-layout--cards" data-print-layout data-card-sheet aria-label={title}
+      style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}>{children}</article>;
+  }
   return (
     <article
       className={`print-layout print-layout--${format}`}
       data-print-layout
+      data-employee-profile={profile ? "" : undefined}
       aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}
     >
-      {company && <PrintCompanyHeader company={company} />}
-      <h1 className="mb-6 text-xl font-bold">{title}</h1>
+      {companyHeaders && (company ? <PrintCompanyHeader company={company} /> : consolidated && labels?.companies.map((item) => <PrintCompanyHeader key={item.id} company={item} />))}
+      <div className="print-layout__title-strip"><div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+        <div className="print-layout__title-meta">{reference && <strong dir="auto">{reference}</strong>}
+          <p>{ar ? "طبع في" : "Printed"}: <time data-print-timestamp /></p></div></div>
       {children}
+      {signatures && <div data-print-signatures className="print-signatures">
+        {(signatureLabels ?? [ar ? "أعده" : "Prepared By", ar ? "راجعه" : "Reviewed By", ar ? "اعتمده / الختم" : "Approved By / Stamp"]).map((caption) => <div key={caption}><span />{caption}</div>)}
+      </div>}
+      <footer className="print-metadata"><span>Shehry_Biz</span><time data-print-timestamp /></footer>
+      {appendix}
     </article>
   );
 }

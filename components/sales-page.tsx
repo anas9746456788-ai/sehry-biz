@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
@@ -136,6 +138,7 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
 }
 
 export function SalesPage({ manager }: { manager: boolean }) {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const { selectedShop } = useManagerDashboard();
@@ -199,9 +202,9 @@ export function SalesPage({ manager }: { manager: boolean }) {
     company: "company" in row ? (ar ? row.company.nameAr : row.company.nameEn) : "", gross: formatSalesMoney(row.totalGross), cash: formatSalesMoney(row.cashAmt), card: "netSettlement" in row ? formatSalesMoney(row.netSettlement) : "",
     status: row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح") }));
   const company = scope === "all" ? undefined : companies.find((item) => item.companySlot === (scope === "slot1" ? 1 : 2));
-  const table = <table className="w-full border-collapse text-start text-sm"><thead><tr>{columns.map((col) => <th key={col.key} className="border-b border-border p-2 text-start">{col.header}</th>)}
+  const table = <table className="w-full border-collapse text-start text-sm"><thead><tr>{columns.map((col) => <th key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2 text-start">{col.header}</th>)}
     <th className="border-b border-border p-2 text-start print:hidden">{t("Actions", "الإجراءات")}</th></tr></thead><tbody>
-    {rows.map((row, i) => <tr key={row.id}>{columns.map((col) => <td key={col.key} className="border-b border-border p-2">{exportRows[i][col.key as keyof typeof exportRows[number]]}</td>)}
+    {rows.map((row, i) => <tr key={row.id}>{columns.map((col) => <td key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2">{exportRows[i][col.key as keyof typeof exportRows[number]]}</td>)}
       <td className="border-b border-border p-2 print:hidden"><div className="flex flex-wrap gap-2">
         {!manager && <Link className="underline" href={`/sales/${row.id}`}>{t("Open", "فتح")}</Link>}
         {!manager && "company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button>
@@ -212,7 +215,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
         }} /></label>}
       </div></td></tr>)}
     {!rows.length && <tr><td className="p-3" colSpan={columns.length + 1}>{loading ? t("Loading...", "جارٍ التحميل...") : t("No sales found.", "لا توجد مبيعات.")}</td></tr>}
-    </tbody></table>;
+    </tbody>{!manager && summary && <tfoot className="hidden print:table-footer-group"><tr>{columns.map((col) => <td key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} className="border-t p-2 font-bold">{col.key === "date" ? t("Total", "الإجمالي") : col.key === "gross" ? formatSalesMoney(summary.gross) : col.key === "cash" ? formatSalesMoney(summary.cash) : col.key === "card" ? formatSalesMoney(summary.settlement) : ""}</td>)}<td className="print:hidden" /></tr></tfoot>}</table>;
   const excel = async () => {
     try { await exportToXlsx({ columns, rows: exportRows, fileName: "daily-sales", sheetName: "Daily sales" }); }
     catch (cause) { console.error("Could not export sales:", cause); setError("EXPORT_FAILED"); }
@@ -226,7 +229,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
     {editing && shops.length > 0 && <SaleForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id}
       shops={shops} initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined}
       onSaved={() => { setError(""); setEditing(manager ? "new" : null); refresh(); }} onCancel={manager ? undefined : () => setEditing(null)} />}
-    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" onClick={() => { setScope(item); setShopId(""); }} className={`rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? 1 : 2}`}</button>)}</div>
+    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)} onClick={() => { setScope(item); setShopId(""); }} className={`max-w-56 truncate rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
       {summary && <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3"><p>{label}</p><strong>{formatSalesMoney(amount)} SAR</strong></div>)}</div>}</>}
     <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}><option value="">{manager ? t("All assigned shops", "كل الفروع المعينة") : t("All shops", "كل الفروع")}</option>{shops.filter((shop) => scope === "all" || shop.company.companySlot === (scope === "slot1" ? 1 : 2)).map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
@@ -237,6 +240,8 @@ export function SalesPage({ manager }: { manager: boolean }) {
       <label>{t("Search", "بحث")}<input className={inputClass} value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} /></label>
     </div>
     <div className="overflow-x-auto rounded border border-border bg-surface">{table}</div>
-    {!manager && <div className="print-only"><PrintLayout title={`${t("Daily sales", "المبيعات اليومية")} — ${scope === "all" ? t("All / Consolidated", "الكل / موحد") : scope.toUpperCase()}`} company={company}>{table}</PrintLayout></div>}
+    {!manager && <div className="print-only"><PrintLayout title={`${t("Daily sales", "المبيعات اليومية")} — ${scope === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(scope === "slot1" ? 1 : 2)}`} company={company} consolidated={scope === "all"}
+      subtitle={[shops.find((shop) => shop.id === shopId)?.shopCode, from, to].filter(Boolean).join(" · ")}>
+      {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement]].map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} SAR</span>)}</div>}{table}</PrintLayout></div>}
   </section>;
 }

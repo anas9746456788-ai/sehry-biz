@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -99,7 +101,7 @@ function ExpenseForm({ options, references, setCategories, initial, defaultShop,
     {error && <p role="alert" className="text-status-danger">{error.startsWith("UPLOAD:") ? t("Expense saved; receipt failed. Retry upload.", "تم حفظ المصروف، لكن تعذر رفع الإيصال. أعد المحاولة.") : t("Could not save the expense. Check the details.", "تعذر حفظ المصروف. تحقق من البيانات.")}</p>}
     <fieldset disabled={saving || !!savedId} className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
       {!manager && <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} required value={companyId} onChange={(e) => { setCompanyId(e.target.value); setShopId(""); setEmpId(""); setVehicleId(""); }}>
-        <option value="">{t("Select", "اختر")}</option>{options.companies.map((c) => <option key={c.id} value={c.id}>VAT {c.companySlot} — {ar ? c.nameAr : c.nameEn}</option>)}</select></label>}
+        <option value="">{t("Select", "اختر")}</option>{options.companies.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select></label>}
       <label>{t("Shop", "الفرع")}<select className={inputClass} required={manager} value={shopId} onChange={(e) => setShopId(e.target.value)}>
         <option value="">{manager ? t("Select shop", "اختر الفرع") : t("Company overhead", "مصروف الشركة")}</option>
         {options.shops.filter((s) => s.status === "ACTIVE" && (manager || s.companyId === companyId)).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
@@ -134,6 +136,7 @@ function ExpenseForm({ options, references, setCategories, initial, defaultShop,
 }
 
 export function ExpensesPage({ manager }: { manager: boolean }) {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const { selectedShop } = useManagerDashboard();
   const [options, setOptions] = useState<Options>({ shops: [], categories: [], companies: [] });
@@ -175,17 +178,18 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
     { key: "net", header: t("Before VAT", "قبل الضريبة") }, { key: "tax", header: t("VAT", "الضريبة") }, { key: "gross", header: t("Total", "الإجمالي") }, { key: "status", header: t("Status", "الحالة") }];
   const data = rows.map((r) => ({ code: r.expenseCode, date: r.expenseDate.slice(0, 10), shop: r.shop ? (ar ? r.shop.nameAr : r.shop.nameEn) : t("Company overhead", "مصروف الشركة"),
     category: ar ? r.category.nameAr : r.category.nameEn, net: r.amountExclVat, tax: r.vatAmount, gross: r.totalAmount, status: r.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح") }));
-  const table = <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th key={c.key} className="border-b border-border p-2 text-start">{c.header}</th>)}{!manager && <th className="print:hidden">{t("Actions", "الإجراءات")}</th>}</tr></thead><tbody>
-    {rows.map((row, i) => <tr key={row.id}>{columns.map((c) => <td key={c.key} className="border-b border-border p-2">{data[i][c.key as keyof typeof data[number]]}</td>)}
+  const table = <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th key={c.key} data-print-numeric={["net", "tax", "gross"].includes(c.key) ? "" : undefined} data-print-code={["date", "code"].includes(c.key) ? "" : undefined} className="border-b border-border p-2 text-start">{c.header}</th>)}{!manager && <th className="print:hidden">{t("Actions", "الإجراءات")}</th>}</tr></thead><tbody>
+    {rows.map((row, i) => <tr key={row.id}>{columns.map((c) => <td key={c.key} data-print-numeric={["net", "tax", "gross"].includes(c.key) ? "" : undefined} data-print-code={["date", "code"].includes(c.key) ? "" : undefined} className="border-b border-border p-2">{data[i][c.key as keyof typeof data[number]]}</td>)}
       {!manager && <td className="p-2 print:hidden"><div className="flex gap-2"><Link className="underline" href={`/expenses/${row.id}`}>{t("Open", "فتح")}</Link>
-        {"company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button><button type="button" className="underline" onClick={() => void action(row, "LOCK")}>{t("Lock", "إقفال")}</button><button type="button" className="underline" onClick={() => void action(row, "DELETE")}>{t("Delete", "حذف")}</button></>}</div></td>}</tr>)}</tbody></table>;
+        {"company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button><button type="button" className="underline" onClick={() => void action(row, "LOCK")}>{t("Lock", "إقفال")}</button><button type="button" className="underline" onClick={() => void action(row, "DELETE")}>{t("Delete", "حذف")}</button></>}</div></td>}</tr>)}</tbody>
+    {!manager && summary && <tfoot className="hidden print:table-footer-group"><tr>{columns.map((c) => <td key={c.key} data-print-numeric={["net", "tax", "gross"].includes(c.key) ? "" : undefined} className="border-t p-2 font-bold">{c.key === "code" ? t("Total", "الإجمالي") : c.key === "net" ? summary.net : c.key === "tax" ? summary.tax : c.key === "gross" ? summary.gross : ""}</td>)}<td className="print:hidden" /></tr></tfoot>}</table>;
   return <section><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">{manager ? t("Shop expenses", "مصروفات المحل") : t("Expenses", "المصروفات")}</h1>
     {!manager && <div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => setEditing("new")}>{t("Add expense", "إضافة مصروف")}</button><button className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
       <button className={buttonClass} onClick={() => void exportToXlsx({ columns, rows: data, fileName: "expenses", sheetName: "Expenses" }).catch((cause) => { console.error(cause); setError("export"); })}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
     {error && <p role="alert" className="text-status-danger">{t("Could not complete the request.", "تعذر إكمال العملية.")}</p>}
     {editing && (manager ? options.shops.length > 0 : references !== null) && <ExpenseForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id} options={options} references={references ?? { employees: [], vehicles: [] }} setCategories={(categories) => setOptions((current) => ({ ...current, categories }))} manager={manager}
       initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined} onSaved={() => { setEditing(manager ? "new" : null); setRevision((n) => n + 1); }} onCancel={manager ? undefined : () => setEditing(null)} />}
-    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" onClick={() => { setScope(item); setShopId(""); }} className={`rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? 1 : 2}`}</button>)}</div>
+    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)} onClick={() => { setScope(item); setShopId(""); }} className={`max-w-56 truncate rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
       {summary && <div className="mb-4 grid gap-2 sm:grid-cols-4">{[[t("Expenses", "المصروفات"), String(summary.count)], [t("Before VAT", "قبل الضريبة"), `${summary.net} SAR`], [t("Input VAT", "ضريبة المدخلات"), `${summary.tax} SAR`], [t("Total", "الإجمالي"), `${summary.gross} SAR`]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3">{label}<p className="font-bold">{amount}</p></div>)}</div>}</>}
     {!manager && <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}><option value="">{t("All", "الكل")}</option>{!manager && <option value="overhead">{t("Company overhead", "مصروف الشركة")}</option>}{options.shops.filter((s) => scope === "all" || s.company?.companySlot === (scope === "slot1" ? 1 : 2)).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
@@ -202,6 +206,8 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
         <div className="text-end"><p className="font-semibold">{row.totalAmount} SAR</p><p className="text-sm text-muted">{row.expenseDate.slice(0, 10)}</p></div>
       </li>)}</ul> : <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}
     </section> : <div className="overflow-x-auto rounded border border-border bg-surface p-3">{table}{!rows.length && <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}</div>}
-    {!manager && <div className="print-only"><PrintLayout title={t("Expenses", "المصروفات")} company={options.companies.find((c) => scope !== "all" && c.companySlot === (scope === "slot1" ? 1 : 2))}>{scope === "all" && <p>{t("All / Consolidated", "الكل / موحد")}</p>}{table}</PrintLayout></div>}
+    {!manager && <div className="print-only"><PrintLayout title={t("Expenses", "المصروفات")} company={options.companies.find((c) => scope !== "all" && c.companySlot === (scope === "slot1" ? 1 : 2))} consolidated={scope === "all"}
+      subtitle={[scope === "all" ? t("All companies", "كل الشركات") : nameForSlot(scope === "slot1" ? 1 : 2), options.shops.find((s) => s.id === shopId)?.shopCode, from, to].filter(Boolean).join(" · ")}>{scope === "all" && <p>{t("All / Consolidated", "الكل / موحد")}</p>}
+      {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Expenses", "المصروفات"), String(summary.count)], [t("Before VAT", "قبل الضريبة"), summary.net], [t("Input VAT", "ضريبة المدخلات"), summary.tax], [t("Total", "الإجمالي"), summary.gross]].map(([label, amount]) => <span key={label}>{label}: {amount}</span>)}</div>}{table}</PrintLayout></div>}
   </section>;
 }

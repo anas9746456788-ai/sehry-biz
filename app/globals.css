@@ -60,6 +60,15 @@ body {
   min-height: 100%;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .bg-surface.bg-brand-gold {
   background-color: var(--brand-gold);
 }
@@ -106,52 +115,89 @@ body {
   font-size: 0.875rem;
 }
 
+.print-layout--labels {
+  width: 210mm;
+  height: 297mm;
+  padding: 8.8mm 0;
+  overflow: hidden;
+  break-after: page;
+}
+
+.print-layout--labels:last-child { break-after: auto; }
+.label-sheet__grid {
+  display: grid;
+  direction: ltr;
+  grid-template-columns: repeat(3, 70mm);
+  grid-template-rows: repeat(11, 25.4mm);
+}
+.label-sheet__cell {
+  box-sizing: border-box;
+  width: 70mm;
+  height: 25.4mm;
+  padding: 1mm 2mm;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border: 1px dashed #cbd5e1;
+}
+.label-sheet__line { width: 100%; font-family: Arial, sans-serif; text-align: center; white-space: nowrap; line-height: 1.08; }
+.label-sheet__line span { display: inline-block; transform-origin: center; }
+
+.print-layout--cards {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  padding: 17.1mm 21mm;
+  overflow: hidden;
+  break-after: page;
+}
+.print-layout--cards:last-child { break-after: auto; }
+.card-sheet__grid {
+  display: grid;
+  direction: ltr;
+  grid-template-columns: repeat(3, 54mm);
+  grid-template-rows: repeat(3, 85.6mm);
+  gap: 3mm;
+}
+
 .print-layout__company-header {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 1rem;
   align-items: center;
-  border-bottom: 1px solid #c89b3c;
-  padding-bottom: 1rem;
-  margin-bottom: 1.5rem;
+  border-bottom: 2px solid #c89b3c;
+  padding-bottom: .5rem;
+  margin-bottom: .75rem;
+  font-size: .75rem;
+  break-inside: avoid;
 }
 
 .print-layout__company-logo {
-  width: 60px;
-  height: 60px;
+  max-width: 140px;
+  max-height: 64px;
+  width: auto;
+  height: auto;
   object-fit: contain;
+  margin-inline: auto;
 }
 
-.print-layout__company-names p {
-  margin: 0.25rem 0;
-  font-weight: 700;
-}
+.print-layout__company-en { text-align: left; }
+.print-layout__company-ar { text-align: right; }
+.print-layout__company-header p { margin: .15rem 0; }
+.print-layout__logo-box { width: 140px; text-align: center; }
+.print-layout__title-strip { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 1rem; break-inside: avoid; }
+.print-layout__title-strip h1 { font-size: 1.25rem; font-weight: 700; }
+.print-layout__title-strip p { font-size: .75rem; }
+.print-layout__title-meta { text-align: end; white-space: nowrap; }
+.print-signatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2rem; padding-top: 1rem; break-inside: avoid; font-size: .75rem; }
+.print-signatures span { display: block; border-top: 1px solid #0b1f3a; margin-bottom: .4rem; }
+.print-metadata { display: flex; justify-content: space-between; border-top: 1px solid #e2e8f0; margin-top: 1.5rem; padding-top: .35rem; font-size: .65rem; }
 
-.print-layout__company-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 0.75rem;
-}
-
-.print-layout__company-details div {
-  display: flex;
-  gap: 0.35rem;
-}
-
-.print-layout__company-details dt {
-  font-weight: 700;
-}
-
-.print-layout__company-details dd {
-  margin: 0;
-}
-
-@page a4 {
-  size: A4;
-  margin: 0;
+@page {
+  size: A4 portrait;
+  margin: 12mm;
 }
 
 @page thermal {
@@ -159,7 +205,21 @@ body {
   margin: 0;
 }
 
+@page employee-label-sheet {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@page employee-card-sheet {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
+  .app-shell > header,
+  .app-shell-content > :not(.app-shell-main) {
+    display: none !important;
+  }
   .app-shell,
   .app-shell-content,
   .app-shell-main {
@@ -168,9 +228,24 @@ body {
     min-height: 0 !important;
     overflow: visible !important;
   }
+  .app-shell-main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
 
   body {
     background: #ffffff !important;
+  }
+
+  .app-shell-main *:not(:has([data-print-layout])):not([data-print-layout]):not([data-print-layout] *) {
+    display: none !important;
+  }
+
+  .app-shell-main *:has([data-print-layout]) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   body * {
@@ -187,21 +262,24 @@ body {
   }
 
   [data-print-layout] {
-    position: absolute;
-    inset: 0 auto auto 0;
-    margin: 0;
-    box-shadow: none;
+    position: static !important;
+    margin: 0 !important;
+    box-shadow: none !important;
   }
 
   [data-print-layout] .print-layout__company-header {
     border-bottom-color: #c89b3c !important;
   }
 
+  [data-print-layout] [data-print-excluded] {
+    display: none !important;
+  }
+  [data-print-layout][data-print-excluded] { display: none !important; }
+
   [data-print-layout].print-layout--a4 {
-    page: a4;
-    width: 210mm;
-    min-height: 297mm;
-    padding: 12mm;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
   }
 
   [data-print-layout].print-layout--thermal {
@@ -210,6 +288,54 @@ body {
     min-height: 0;
     padding: 4mm;
   }
+  [data-print-layout].print-layout--labels { page: employee-label-sheet; width: 210mm; height: 297mm; padding: 8.8mm 0; overflow: hidden; }
+  [data-print-layout].print-layout--cards { page: employee-card-sheet; width: 210mm; height: 297mm; padding: 17.1mm 21mm; overflow: hidden; }
+  .label-sheet__cell { border: 0; }
+
+  [data-print-layout] table { width: 100%; border-collapse: collapse; }
+  [data-print-layout] .overflow-x-auto { overflow: visible !important; }
+  [data-print-layout] thead { display: table-header-group; }
+  [data-print-layout] tfoot { display: table-footer-group; }
+  [data-print-layout] tr { break-inside: avoid; page-break-inside: avoid; }
+  [data-print-layout] th, [data-print-layout] td { text-align: start; overflow-wrap: anywhere; }
+  [data-print-layout] [data-print-numeric] { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-print-layout] [data-print-code] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-print-layout] [data-print-summary]:not(p) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; margin-bottom: 1rem; break-inside: avoid; }
+  [data-print-layout] [data-print-summary] > * { border: 1px solid #e2e8f0; padding: .5rem; }
+  .print-summary span, .print-summary strong { display: block; }
+  .print-info-card { border: 1px solid #cbd5e1; margin-bottom: .75rem; break-inside: avoid; }
+  .print-info-card h2 { border-bottom: 1px solid #c89b3c; padding: .4rem .6rem; font-weight: 700; }
+  .print-info-card__body { padding: .6rem; }
+  .print-info-card dl, .print-info-card__body > .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.5rem; }
+  .print-identity { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: start; margin-bottom: 1rem; break-inside: avoid; }
+  .print-identity img { width: 6rem; height: 7rem; object-fit: cover; border: 1px solid #cbd5e1; border-radius: .25rem; }
+  .print-totals { width: min(100%, 80mm); margin-inline-start: auto; margin-block: 1rem; break-inside: avoid; font-variant-numeric: tabular-nums; }
+  .print-totals h2 { font-weight: 700; border-bottom: 1px solid #c89b3c; }
+  .print-totals > div { display: flex; justify-content: space-between; gap: 1rem; padding: .25rem; }
+  .print-totals__grand { border: 1px solid #c89b3c; font-weight: 700; }
+  .print-attachments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .print-attachments > * { border: 1px solid #cbd5e1; padding: .5rem; break-inside: avoid; }
+  .print-attachments img, .print-attachments canvas { max-height: 14rem; width: 100%; height: auto; object-fit: contain; }
+  .employee-profile-print [data-employee-profile] { font-size: 8pt; line-height: 1.2; }
+  .employee-profile-print .print-layout__company-header { margin-bottom: 3mm; padding-bottom: 2mm; font-size: 8pt; }
+  .employee-profile-print .print-layout__title-strip { margin-bottom: 2mm; }
+  .employee-profile-print .print-layout__title-strip h1 { font-size: 13pt; }
+  .employee-profile-print .print-identity { margin-bottom: 2mm; gap: 3mm; }
+  .employee-profile-print .print-identity strong { font-size: 11pt; }
+  .employee-profile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm; align-items: start; }
+  .employee-profile-cards > :only-child { grid-column: 1 / -1; }
+  .employee-profile-print .print-info-card { margin: 0; }
+  .employee-profile-print .print-info-card h2 { padding: 1mm 2mm; font-size: 8pt; }
+  .employee-profile-print .print-info-card__body { padding: 1mm 2mm; }
+  .employee-profile-print .print-info-card dl { gap: 1mm 2mm; }
+  .employee-profile-print dt { color: #475569 !important; font-size: 7pt; }
+  .employee-profile-print dd { overflow-wrap: anywhere; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .employee-profile-print .print-signatures { margin-top: 5mm; padding-top: 3mm; }
+  .employee-profile-print .print-metadata { margin-top: 3mm; }
+  .employee-profile-attachments { break-before: page; page-break-before: always; }
+  .employee-profile-attachments h2 { margin-bottom: 3mm; font-weight: bold; }
+  .employee-profile-attachments img { max-height: 15rem; }
+  .employee-profile-attachments figcaption { margin-top: 2mm; font-weight: bold; text-align: center; }
 }
 
 @media screen {

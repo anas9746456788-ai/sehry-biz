@@ -226,7 +226,7 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
         <div className="grid gap-4 sm:grid-cols-2">
           <LockedId label={t("Employee ID", "معرّف الموظف")} code={code} />
           <label className="text-sm font-medium">{t("Shop", "الفرع")}<select required className={inputClass} value={form.shopId} onChange={(event) => setForm({ ...form, shopId: event.target.value })}>
-            <option value="">{t("Select shop", "اختر الفرع")}</option>{options.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn} — VAT {shop.company.companySlot}</option>)}
+            <option value="">{t("Select shop", "اختر الفرع")}</option>{options.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn} — {ar ? shop.company.nameAr : shop.company.nameEn}</option>)}
           </select></label>
           {field("nameEn", "English name", "الاسم بالإنجليزية", true, "text", 200)}
           {field("nameAr", "Arabic name", "الاسم بالعربية", true, "text", 200)}

@@ -44,7 +44,7 @@ export const companyFields = [
 
 export function companyRows(company: Company, ar: boolean): { label: string; value: string }[] {
   return [
-    { label: ar ? "رقم الشركة" : "Company slot", value: String(company.companySlot) },
+    { label: ar ? "الشركة" : "Company", value: ar ? company.nameAr : company.nameEn },
     ...companyFields.map((field) => ({
       label: ar ? field.ar : field.en,
       value: company[field.key] || "—",
@@ -60,12 +60,12 @@ export async function exportCompanies(companies: Company[], ar: boolean): Promis
     fileName: companies.length === 1 ? `company-${companies[0].companySlot}` : "companies",
     sheetName: "Companies",
     columns: [
-      { key: "slot", header: ar ? "رقم الشركة" : "Slot", width: 10 },
+      { key: "slot", header: ar ? "الشركة" : "Company", width: 25 },
       ...companyFields.map((field) => ({ key: field.key, header: ar ? field.ar : field.en, width: 25 })),
       { key: "status", header: ar ? "الحالة" : "Status", width: 15 },
     ],
     rows: companies.map((company) => ({
-      slot: company.companySlot, companyCode: company.companyCode,
+      slot: ar ? company.nameAr : company.nameEn, companyCode: company.companyCode,
       nameEn: company.nameEn, nameAr: company.nameAr, vatTrn: company.vatTrn,
       crNumber: company.crNumber, mhrsdFileNo: company.mhrsdFileNo,
       gosiRegNo: company.gosiRegNo, nationalAddressEn: company.nationalAddressEn,

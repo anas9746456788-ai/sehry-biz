@@ -37,6 +37,9 @@ export function apiError(error: unknown): Response {
     if (error.code === "P2002") return Response.json({ error: "DUPLICATE_USERNAME" }, { status: 409 });
     if (error.code === "P2025") return Response.json({ error: "NOT_FOUND" }, { status: 404 });
     if (error.code === "P2034") return Response.json({ error: "CONCURRENT_UPDATE" }, { status: 409 });
+    if (error.code === "P2010" && (error.meta?.code === "40001" || error.meta?.code === "40P01")) {
+      return Response.json({ error: "CONCURRENT_UPDATE" }, { status: 409 });
+    }
   }
   console.error("API request failed:", error);
   return Response.json({ error: "SERVER_ERROR" }, { status: 500 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -12,8 +14,10 @@ import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { EmployeeActionDialog } from "@/components/employee-action";
 import type { EmployeeAction } from "@/components/employee-action";
+import { EmployeeProfilePrint } from "@/components/employee-profile-print";
 
 export function EmployeesPage({ initialApproval = "", initialScope = "" }: { initialApproval?: string; initialScope?: string }) {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
@@ -24,6 +28,7 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
   const [shop, setShop] = useState("");
   const [approval, setApproval] = useState(initialApproval);
   const [action, setAction] = useState<{ id: string; type: EmployeeAction } | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -69,6 +74,7 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
     catch (cause) { console.error("Could not print employees:", cause); setError("SERVER_ERROR"); }
   }
   return <section>
+    {profileId && <EmployeeProfilePrint id={profileId} onClose={() => setProfileId(null)} />}
     {action && <EmployeeActionDialog id={action.id} action={action.type} onClose={() => setAction(null)} onDone={() => {
       setEmployees((current) => current.map((item) => item.id === action.id
         ? { ...item, approvalStatus: action.type === "approve" ? "APPROVED" : "REJECTED" } : item));
@@ -85,7 +91,7 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
     {error && <p role="alert" className="mb-4 text-status-danger">{employeeMessage(error, ar)}</p>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
       <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
-        <option value="">{t("All", "الكل")}</option><option value="1">VAT 1</option><option value="2">VAT 2</option></select></label>
+        <option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option></select></label>
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shop} onChange={(e) => setShop(e.target.value)}>
         <option value="">{t("All", "الكل")}</option>{options?.shops.map((item) => <option key={item.id} value={item.id}>{item.shopCode} — {ar ? item.nameAr : item.nameEn}</option>)}</select></label>
       <label>{t("Approval", "الموافقة")}<select className={inputClass} value={approval} onChange={(e) => setApproval(e.target.value)}>
@@ -101,6 +107,9 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
         <td className="p-3">{item.photoUrl && <Image src={item.photoUrl} width={45} height={58} alt={t("Employee photo", "صورة الموظف")} unoptimized />}</td>
         {Object.values(rows[index]).map((value, i) => <td className="p-3" key={i}>{i >= 3 ? <span className="rounded border border-border px-2 py-1">{value.replaceAll("_", " ")}</span> : i === 0 ? <Link className="underline hover:text-brand-gold" href={`/employees/${item.id}`}>{value}</Link> : value}</td>)}
         <td className="p-3"><div className="flex flex-wrap gap-2"><Link className={buttonClass} href={`/employees/${item.id}`}>{t("Details", "التفاصيل")}</Link>
+          <button type="button" className={`${buttonClass} print:hidden`} aria-label={`${t("Print profile", "طباعة ملف الموظف")} — ${item.empCode}`} title={t("Print profile", "طباعة ملف الموظف")} onClick={() => setProfileId(item.id)}>
+            <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 9V3h12v6M6 18H4V9h16v9h-2M6 14h12v7H6zM17 11h1" /></svg>
+          </button>
           <Link className={buttonClass} href={`/employees/${item.id}/edit`}>{t("Edit", "تعديل")}</Link>
           {item.approvalStatus === "PENDING_ADMIN_APPROVAL" && <>
             <button type="button" className={buttonClass} onClick={() => setAction({ id: item.id, type: "approve" })}>{t("Approve", "موافقة")}</button>
@@ -109,9 +118,10 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
       </tr>)}</tbody></table>
       {!filtered.length && <p className="p-4 text-muted">{t("No employees found.", "لا يوجد موظفون.")}</p>}
     </div>}
-    <div className="print-only"><PrintLayout title={t("Employee directory", "دليل الموظفين")} company={company}>
-      <table className="w-full text-sm"><thead><tr>{columns.map((col) => <th key={col.key} className="p-2 text-start">{col.header}</th>)}</tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.code}>{Object.values(row).map((value, i) => <td className="border-t p-2" key={i}>{value}</td>)}</tr>)}</tbody></table>
+    <div className="print-only"><PrintLayout title={t("Employee directory", "دليل الموظفين")} company={company} consolidated={!scope}>
+      <p data-print-summary className="mb-4">{t("Employees", "الموظفون")}: {filtered.length}</p>
+      <table className="w-full text-sm"><thead><tr>{columns.map((col) => <th key={col.key} data-print-code={col.key === "code" ? "" : undefined} className="p-2 text-start">{col.header}</th>)}</tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.code}>{Object.values(row).map((value, i) => <td className="border-t p-2" data-print-code={i === 0 ? "" : undefined} key={i}>{value}</td>)}</tr>)}</tbody></table>
     </PrintLayout></div>
   </section>;
 }

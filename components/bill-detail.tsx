@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass } from "@/components/company-shared";
 import { PdfPrintPages } from "@/components/pdf-print-pages";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout, PrintTotals } from "@/components/print-layout";
 import type { BillRecord } from "@/lib/bills";
 import { billPaymentLabels, billStatusLabels } from "@/lib/bills-labels";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
@@ -37,6 +37,7 @@ export function BillDetail({ id }: { id: string }) {
     [t("Payment status", "حالة الدفع"), billStatusLabels[bill.paymentStatus]?.[ar ? 1 : 0] ?? bill.paymentStatus], [t("Status", "الحالة"), bill.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح")],
   ];
   const content = <dl className="grid gap-3 sm:grid-cols-2">{data.map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl>;
+  const financialLabels = [t("Before VAT", "قبل الضريبة"), t("Input VAT", "ضريبة المدخلات"), t("Total", "الإجمالي")];
   return <section><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">{t("Purchase Bill", "فاتورة مشتريات")}</h1><div className="flex gap-2">
     <Link href="/bills" className={buttonClass}>{t("Back", "رجوع")}</Link><button className={buttonClass} disabled={!ready} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
     <button className={buttonClass} onClick={() => void exportToXlsx({ columns: [{ key: "label", header: t("Item", "البيان") }, { key: "value", header: t("Value", "القيمة") }],
@@ -46,8 +47,12 @@ export function BillDetail({ id }: { id: string }) {
     <div className="rounded border border-border bg-surface p-4">{content}</div>
     {doc && <div className="mt-4 rounded border border-border bg-surface p-4"><a href={doc} target="_blank" rel="noreferrer" className="underline">{t("Open / zoom attachment", "فتح / تكبير المرفق")}</a>
       {pdf ? <iframe title={t("Bill attachment", "مرفق الفاتورة")} src={doc} className="mt-3 h-96 w-full border border-border" /> : <Image src={doc} alt={t("Bill attachment", "مرفق الفاتورة")} width={800} height={800} unoptimized className="mt-3 h-auto max-w-full" />}</div>}
-    <div className="print-only"><PrintLayout title={t("Purchase Bill", "فاتورة مشتريات")} company={bill.company}>{content}
-      {doc && <div className="mt-5">{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Bill attachment", "مرفق الفاتورة")} width={800} height={800} unoptimized className="max-w-full" />}</div>}
+    <div className="print-only"><PrintLayout title={t("Purchase Bill", "فاتورة مشتريات")} company={bill.company} reference={bill.billNumber}
+      subtitle={`${bill.shop.shopCode} — ${bill.billDate.slice(0, 10)}`}>
+      <PrintInfoCard title={t("Bill details", "تفاصيل الفاتورة")}><dl>{data.filter(([label]) => !financialLabels.includes(label)).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl></PrintInfoCard>
+      <PrintTotals title={t("Financial breakdown", "التفاصيل المالية")} items={[
+        { label: t("Before VAT", "قبل الضريبة"), value: bill.amountExclTax }, { label: t("Input VAT", "ضريبة المدخلات"), value: bill.taxAmount }, { label: t("Total", "الإجمالي"), value: bill.totalAmount }]} />
+      {doc && <section data-print-section={t("Bill attachment", "مرفق الفاتورة")}><h2 className="font-bold">{t("Bill attachment", "مرفق الفاتورة")}</h2><div className="print-attachments"><div>{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Bill attachment", "مرفق الفاتورة")} width={800} height={800} unoptimized />}</div></div></section>}
     </PrintLayout></div>
   </section>;
 }

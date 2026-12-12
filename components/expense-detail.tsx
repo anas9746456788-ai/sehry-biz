@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass } from "@/components/company-shared";
 import { PdfPrintPages } from "@/components/pdf-print-pages";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout, PrintTotals } from "@/components/print-layout";
 import type { ExpenseRecord } from "@/lib/expenses";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import type { JsonSafe } from "@/lib/serialize";
@@ -44,6 +44,7 @@ export function ExpenseDetail({ id }: { id: string }) {
     [t("Status", "الحالة"), row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح")],
   ];
   const content = <dl className="grid gap-3 sm:grid-cols-2">{data.map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl>;
+  const financialLabels = [t("Before VAT", "قبل الضريبة"), t("Input VAT", "ضريبة المدخلات"), t("Total", "الإجمالي")];
   return <section><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">{t("Expense voucher", "سند مصروف")}</h1><div className="flex gap-2">
     <Link href="/expenses" className={buttonClass}>{t("Back", "رجوع")}</Link><button className={buttonClass} disabled={!ready} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
     <button className={buttonClass} onClick={() => void exportToXlsx({ columns: [{ key: "label", header: t("Item", "البيان") }, { key: "value", header: t("Value", "القيمة") }],
@@ -53,8 +54,12 @@ export function ExpenseDetail({ id }: { id: string }) {
     <div className="rounded border border-border bg-surface p-4">{content}</div>
     {doc && <div className="mt-4 rounded border border-border bg-surface p-4"><a href={doc} target="_blank" rel="noreferrer" className="underline">{t("Open / zoom receipt", "فتح / تكبير الإيصال")}</a>
       {pdf ? <iframe title={t("Receipt", "الإيصال")} src={doc} className="mt-3 h-96 w-full border border-border" /> : <Image src={doc} alt={t("Receipt", "الإيصال")} width={800} height={800} unoptimized className="mt-3 h-auto max-w-full" />}</div>}
-    <div className="print-only"><PrintLayout title={t("Expense voucher", "سند مصروف")} company={row.company}>{content}
-      {doc && <div className="mt-5">{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Receipt", "الإيصال")} width={800} height={800} unoptimized className="max-w-full" />}</div>}
+    <div className="print-only"><PrintLayout title={t("Expense voucher", "سند مصروف")} company={row.company} reference={row.expenseCode}
+      subtitle={`${row.shop?.shopCode ?? t("Company overhead", "مصروف الشركة")} — ${row.expenseDate.slice(0, 10)}`}>
+      <PrintInfoCard title={t("Expense details", "تفاصيل المصروف")}><dl>{data.filter(([label]) => !financialLabels.includes(label)).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl></PrintInfoCard>
+      <PrintTotals title={t("Financial breakdown", "التفاصيل المالية")} items={[
+        { label: t("Before VAT", "قبل الضريبة"), value: row.amountExclVat }, { label: t("Input VAT", "ضريبة المدخلات"), value: row.vatAmount }, { label: t("Total", "الإجمالي"), value: row.totalAmount }]} />
+      {doc && <section data-print-section={t("Receipt", "الإيصال")}><h2 className="font-bold">{t("Receipt", "الإيصال")}</h2><div className="print-attachments"><div>{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Receipt", "الإيصال")} width={800} height={800} unoptimized />}</div></div></section>}
     </PrintLayout></div>
   </section>;
 }

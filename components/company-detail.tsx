@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout } from "@/components/print-layout";
 import { buttonClass, companyErrorMessage, companyRows, exportCompanies, responseError } from "@/components/company-shared";
 import type { Company } from "@/components/company-shared";
 import { exportToPdf } from "@/lib/exports";
@@ -75,9 +75,9 @@ export function CompanyDetail({ id }: { id: string }) {
       </article>
       <div className="print-only">
         <PrintLayout company={company} title={ar ? "تفاصيل الشركة" : "Company details"}>
-          <dl>{companyRows(company, ar).map((row) => <div key={row.label} className="mb-3">
+          <PrintInfoCard title={ar ? "تفاصيل الشركة" : "Company details"}><dl>{companyRows(company, ar).map((row) => <div key={row.label}>
             <dt className="font-bold">{row.label}</dt><dd className="break-words">{row.value}</dd>
-          </div>)}</dl>
+          </div>)}</dl></PrintInfoCard>
         </PrintLayout>
       </div>
     </>}

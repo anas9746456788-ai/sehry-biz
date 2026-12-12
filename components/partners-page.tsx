@@ -1,10 +1,12 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
-import { PrintCompanyHeader, PrintLayout } from "@/components/print-layout";
+import { PrintCompanyHeader, PrintLayout, PrintSummary } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { digitsOnly } from "@/lib/input-format";
 
@@ -27,6 +29,7 @@ const dateOnly = (value: string) => value.slice(0, 10);
 const emptyTransaction = () => ({ shopId: "", txnType: "FIXED_PAYOUT", txnDate: today(), txnMonth: today().slice(0, 7), amount: "", paymentMethod: "CASH", refNo: "", remarks: "" });
 
 export function PartnersPage({ id }: { id?: string }) {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const [scope, setScope] = useState<Scope>("all"), [list, setList] = useState<ListData | null>(null), [detail, setDetail] = useState<DetailData | null>(null);
   const [revision, setRevision] = useState(0), [error, setError] = useState(""), [busy, setBusy] = useState(false);
@@ -101,10 +104,13 @@ export function PartnersPage({ id }: { id?: string }) {
     return { date: dateOnly(row.txnDate), month: row.txnMonth.slice(0, 7), shop: shop ? shopName(shop) : row.shopId,
       type: typeLabel(row.txnType), amount: row.amount, payment: paymentLabel(row.paymentMethod), reference: row.refNo ?? "", remarks: row.remarks ?? "" };
   });
-  const table = (rows: Row[]) => <table className="w-full text-start text-sm"><thead><tr>{columns.map((column) =>
-    <th key={column.key} className="border-b border-border p-2 text-start">{column.header}</th>)}</tr></thead><tbody>
-    {rowData(rows).map((row, i) => <tr key={rows[i].id}>{columns.map((column) => <td key={column.key} className="border-b border-border p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}
-  </tbody></table>;
+  const table = (rows: Row[], companyId?: string) => <table className="w-full text-start text-sm"><thead><tr>{columns.map((column) =>
+    <th key={column.key} data-print-numeric={column.key === "amount" ? "" : undefined} data-print-code={["date", "month", "reference"].includes(column.key) ? "" : undefined} className="border-b border-border p-2 text-start">{column.header}</th>)}</tr></thead><tbody>
+    {rowData(rows).map((row, i) => <tr key={rows[i].id}>{columns.map((column) => <td key={column.key} data-print-numeric={column.key === "amount" ? "" : undefined} data-print-code={["date", "month", "reference"].includes(column.key) ? "" : undefined} className="border-b border-border p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}
+  </tbody>{companyId && detail && <tfoot>{[
+    { label: t("Fixed payouts", "الدفعات الثابتة"), amount: detail.companyTotals.find((v) => v.companyId === companyId)?.payout ?? "—" },
+    { label: t("Asset receipts", "مقبوضات الأصول"), amount: detail.companyTotals.find((v) => v.companyId === companyId)?.receipt ?? "—" },
+  ].map((total) => <tr key={total.label}>{columns.map((column) => <td key={column.key} data-print-numeric={column.key === "amount" ? "" : undefined} className="border-t p-2 font-bold">{column.key === "type" ? total.label : column.key === "amount" ? total.amount : ""}</td>)}</tr>)}</tfoot>}</table>;
   async function excel() {
     if (!detail) return;
     try { await exportToXlsx({ columns, rows: rowData(detail.rows), fileName: `${detail.partner.partnerCode}-statement`, sheetName: "Statement" }); }
@@ -130,10 +136,10 @@ export function PartnersPage({ id }: { id?: string }) {
           <button type="button" className={buttonClass} onClick={print} disabled={!list || loadedKey !== queryKey}>{t("Print A4", "طباعة A4")}</button>
           <button type="button" className={buttonClass} onClick={() => void exportList()} disabled={!list || loadedKey !== queryKey}>{t("Export Excel", "تصدير Excel")}</button></>}</div></div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="flex flex-wrap gap-2 rounded-xl border border-brand-gold/40 bg-brand-navy p-2">
-      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value}
+      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2)}
         onClick={() => { setScope(value); setShopFilter(""); setLink(emptyLink); setEntry(emptyTransaction()); setDetail(null); }}
-        className={`rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
-        {value === "all" ? t("All", "الكل") : `VAT ${value === "slot1" ? "1" : "2"}`}</button>)}</div>
+        className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
+        {value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2)}</button>)}</div>
     {error && <p role="alert" className="text-status-danger">{error === "load" ? t("Could not load partners. Check the filters and try again.", "تعذر تحميل الشركاء. تحقق من عوامل التصفية وحاول مجددًا.")
       : error === "save" ? t("Could not save. Check the details, active shop and settlement type, then try again.", "تعذر الحفظ. تحقق من البيانات والفرع النشط ونوع التسوية ثم حاول مجددًا.")
       : t("Could not export the statement.", "تعذر تصدير الكشف.")}</p>}
@@ -163,9 +169,9 @@ export function PartnersPage({ id }: { id?: string }) {
           <td className="border-b border-border p-2"><div className="flex gap-3"><button className="underline" onClick={() => edit(p)}>{t("Edit", "تعديل")}</button>
             <Link className="underline" href={`/partners/${p.id}`}>{t("Statement", "الكشف")}</Link></div></td></tr>)}</tbody></table>
         {!filtered.length && <p className="p-3 text-muted">{t("No partners found.", "لا يوجد شركاء.")}</p>}</div>
-      <div className="print-only"><PrintLayout title={t("Partners", "الشركاء")} company={selectedCompany}><table className="w-full text-start text-sm">
-        <thead><tr>{listColumns.map((column) => <th key={column.key} className="border-b p-2 text-start">{column.header}</th>)}</tr></thead>
-        <tbody>{listRows.map((row) => <tr key={row.code}>{listColumns.map((column) => <td key={column.key} className="border-b p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}</tbody>
+      <div className="print-only"><PrintLayout title={t("Partners", "الشركاء")} company={selectedCompany} consolidated={scope === "all"}><p data-print-summary className="mb-4">{t("Partners", "الشركاء")}: {filtered.length}</p><table className="w-full text-start text-sm">
+        <thead><tr>{listColumns.map((column) => <th key={column.key} data-print-code={["code", "phone"].includes(column.key) ? "" : undefined} className="border-b p-2 text-start">{column.header}</th>)}</tr></thead>
+        <tbody>{listRows.map((row) => <tr key={row.code}>{listColumns.map((column) => <td key={column.key} data-print-code={["code", "phone"].includes(column.key) ? "" : undefined} className="border-b p-2">{row[column.key as keyof typeof row]}</td>)}</tr>)}</tbody>
       </table></PrintLayout></div></>}
     {id && detail && <>
       <article className="rounded-xl border border-border bg-surface p-4"><div className="flex flex-wrap items-center justify-between gap-2">
@@ -218,13 +224,16 @@ export function PartnersPage({ id }: { id?: string }) {
           : <p className="text-muted">{t("No receipts in this period.", "لا توجد مقبوضات في هذه الفترة.")}</p>}</article>
       <article className="overflow-x-auto rounded-xl border border-border bg-surface p-4"><h2 className="mb-3 text-lg font-bold">{t("Transactions", "العمليات")}</h2>{table(detail.rows)}
         {!detail.rows.length && <p className="p-3 text-muted">{t("No transactions in this period.", "لا توجد عمليات في هذه الفترة.")}</p>}</article>
-      <div className="print-only"><PrintLayout title={`${t("Partner statement", "كشف الشريك")} — ${detail.partner.partnerCode} — ${ar ? detail.partner.nameAr : detail.partner.nameEn}`}>
+      <div className="print-only"><PrintLayout title={`${t("Partner statement", "كشف الشريك")} — ${ar ? detail.partner.nameAr : detail.partner.nameEn}`}
+        reference={detail.partner.partnerCode} company={selectedCompany} consolidated={scope === "all"} subtitle={`${from || "—"} - ${to || "—"}`}>
         {(scope === "all" ? detail.companies : selectedCompany ? [selectedCompany] : []).map((company) => <section key={company.id} className="mb-8">
           <PrintCompanyHeader company={company} />
           <p>{t("Mobile", "الجوال")}: {detail.partner.phone}</p>
           <p>{t("Period", "الفترة")}: {from || "—"} - {to || "—"}</p>
-          <p className="mb-4">{t("Fixed payouts", "الدفعات الثابتة")}: {detail.companyTotals.find((v) => v.companyId === company.id)?.payout} {t("SAR", "ر.س")} · {t("Asset receipts", "مقبوضات الأصول")}: {detail.companyTotals.find((v) => v.companyId === company.id)?.receipt} {t("SAR", "ر.س")}</p>
-          {table(detail.rows.filter((row) => row.companyId === company.id))}
+          <PrintSummary items={[
+            { label: t("Fixed payouts", "الدفعات الثابتة"), value: `${detail.companyTotals.find((v) => v.companyId === company.id)?.payout ?? "—"} ${t("SAR", "ر.س")}` },
+            { label: t("Asset receipts", "مقبوضات الأصول"), value: `${detail.companyTotals.find((v) => v.companyId === company.id)?.receipt ?? "—"} ${t("SAR", "ر.س")}` }]} />
+          {table(detail.rows.filter((row) => row.companyId === company.id), company.id)}
         </section>)}
       </PrintLayout></div>
     </>}

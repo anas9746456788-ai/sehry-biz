@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, responseError } from "@/components/company-shared";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout } from "@/components/print-layout";
 import { exportShops, shopErrorMessage, shopRows } from "@/components/shop-shared";
 import type { Shop } from "@/components/shop-shared";
 import { exportToPdf } from "@/lib/exports";
@@ -70,11 +70,11 @@ export function ShopDetail({ id }: { id: string }) {
           <dt className="text-sm text-muted">{row.label}</dt><dd className="mt-1 break-words font-medium">{row.value}</dd>
         </div>)}</dl>
       </article>
-      <div className="print-only"><PrintLayout company={shop.company} title={t("Shop details", "تفاصيل الفرع")}>
-        {shop.photoUrl && <Image src={shop.photoUrl} width={240} height={180} unoptimized alt={t("Shop photo", "صورة الفرع")} className="mb-4 max-h-40 w-auto object-contain" />}
-        <dl>{shopRows(shop, ar).map((row) => <div key={row.label} className="mb-3">
+      <div className="print-only"><PrintLayout company={shop.company} title={t("Shop details", "تفاصيل الفرع")} reference={shop.shopCode}>
+        {shop.photoUrl && <section data-print-section={t("Shop photo", "صورة الفرع")} className="print-attachments"><div><Image src={shop.photoUrl} width={240} height={180} unoptimized alt={t("Shop photo", "صورة الفرع")} /></div></section>}
+        <PrintInfoCard title={t("Shop details", "تفاصيل الفرع")}><dl>{shopRows(shop, ar).map((row) => <div key={row.label}>
           <dt className="font-bold">{row.label}</dt><dd className="break-words">{row.value}</dd>
-        </div>)}</dl>
+        </div>)}</dl></PrintInfoCard>
       </PrintLayout></div>
     </>}
   </section>;

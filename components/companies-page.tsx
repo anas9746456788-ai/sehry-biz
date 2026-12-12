@@ -11,6 +11,7 @@ import {
   inputClass, responseError,
 } from "@/components/company-shared";
 import type { Company, CompanyForm } from "@/components/company-shared";
+import { useCompanyLabels } from "@/components/company-labels";
 
 async function fetchCompanies(): Promise<Company[]> {
   const response = await fetch("/api/companies", { cache: "no-store" });
@@ -20,6 +21,7 @@ async function fetchCompanies(): Promise<Company[]> {
 
 export function CompaniesPage() {
   const { language } = useLanguage();
+  const { updateCompany } = useCompanyLabels();
   const ar = language === "ar";
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +71,7 @@ export function CompaniesPage() {
       }
       let company: Company = await response.json();
       companySaved = true;
+      updateCompany(company);
       setEditing(company.id);
       setCompanies((current) => [...current.filter((item) => item.id !== company.id), company]);
       if (logo) {
@@ -81,6 +84,7 @@ export function CompaniesPage() {
           return;
         }
         company = await upload.json();
+        updateCompany(company);
         setCompanies((current) => [...current.filter((item) => item.id !== company.id), company]);
       }
       setForm(null);
@@ -116,7 +120,7 @@ export function CompaniesPage() {
       {error && <p role="alert" className="mb-4 text-status-danger">{companyErrorMessage(error, ar)}</p>}
       {form && <form onSubmit={submit} className="mb-6 space-y-4 rounded-xl border border-border bg-surface p-5">
         <h2 className="text-lg font-semibold">
-          {ar ? `إعداد الشركة رقم ${form.companySlot}` : `Configure VAT Company Slot ${form.companySlot}`}
+          {editing ? (ar ? "تعديل الشركة" : "Edit company") : (ar ? `إضافة الشركة ${form.companySlot}` : `Add Company ${form.companySlot}`)}
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {companyFields.map((field) => <label key={field.key} className="text-sm font-medium">
@@ -160,11 +164,10 @@ export function CompaniesPage() {
           {([1, 2] as const).map((slot) => {
             const company = companies.find((item) => item.companySlot === slot);
             return <article key={slot} className="rounded-xl border border-border bg-surface p-5">
-              <h2 className="text-lg font-semibold">{ar ? `الشركة الضريبية رقم ${slot}` : `VAT Company Slot ${slot}`}</h2>
+              <h2 className="text-lg font-semibold">{company ? (ar ? company.nameAr : company.nameEn) : (ar ? `الشركة ${slot}` : `Company ${slot}`)}</h2>
               {company ? <>
                 {company.logoUrl && <Image src={company.logoUrl} alt={ar ? "شعار الشركة" : "Company logo"} width={80} height={80}
                   unoptimized className="mt-4 max-h-20 w-auto rounded border border-border bg-white object-contain p-1" />}
-                <p className="mt-3 font-medium">{ar ? company.nameAr : company.nameEn}</p>
                 <p className="mt-1 text-sm text-muted">{company.companyCode} · {company.vatTrn}</p>
                 <p className="mt-1 text-sm text-muted">{company.status === "ACTIVE" ? (ar ? "نشطة" : "Active") : (ar ? "غير نشطة" : "Inactive")}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -173,7 +176,7 @@ export function CompaniesPage() {
                 </div>
               </> : <button type="button" className="mt-4 rounded-lg bg-brand-gold px-4 py-2 font-semibold text-brand-navy"
                 onClick={() => openForm(slot)}>
-                {ar ? `إعداد الرقم ${slot}` : `Configure Slot ${slot}`}
+                {ar ? "إضافة شركة" : "Add company"}
               </button>}
             </article>;
           })}

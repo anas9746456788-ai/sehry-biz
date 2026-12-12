@@ -9,14 +9,15 @@ import { EmployeeActionDialog, salaryFields } from "@/components/employee-action
 import type { EmployeeAction } from "@/components/employee-action";
 import { employeeMessage, employeeStatus } from "@/components/employee-shared";
 import type { AdminDossier, EmployeeDossier } from "@/components/employee-shared";
-import { PrintLayout } from "@/components/print-layout";
+import { PrintInfoCard, PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { TransferDialog, TransferTable } from "@/components/transfer-shared";
 import type { Transfer } from "@/components/transfer-shared";
 import { useRouter } from "next/navigation";
 import { addressFields, formatPassportAddress, parsePassportAddress } from "@/lib/passport-address";
+import { EmployeeProfilePrint } from "@/components/employee-profile-print";
 
-type Row = { label: string; value: string };
+type Row = { label: string; value: string; direction?: "ltr" };
 type Section = { title: string; rows: Row[] };
 type Document = { label: string; url: string | null; expiry: string | null };
 
@@ -45,6 +46,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   const [transfer, setTransfer] = useState(false);
   const [history, setHistory] = useState<Transfer[] | null>(null);
   const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
+  const [profilePrint, setProfilePrint] = useState(false);
   const router = useRouter();
   const load = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/employees/${encodeURIComponent(id)}`, { cache: "no-store", signal });
@@ -72,18 +74,18 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   const passportAddress = parsePassportAddress(employee?.passportAddress);
   const sections: Section[] = employee ? [
     { title: t("Personal and contact", "المعلومات الشخصية والاتصال"), rows: [
-      { label: t("Employee code", "رمز الموظف"), value: employee.empCode },
+      { label: t("Employee code", "رمز الموظف"), value: employee.empCode, direction: "ltr" },
       { label: t("English name", "الاسم بالإنجليزية"), value: employee.nameEn },
       { label: t("Arabic name", "الاسم بالعربية"), value: employee.nameAr },
       { label: t("Shop", "الفرع"), value: `${employee.shop.shopCode} — ${name(employee.shop)}` },
-      { label: t("VAT company", "الشركة الضريبية"), value: `VAT ${employee.shop.company.companySlot} — ${name(employee.shop.company)}` },
+      { label: t("VAT company", "الشركة الضريبية"), value: ar ? employee.shop.company.nameAr : employee.shop.company.nameEn },
       { label: t("Nationality", "الجنسية"), value: name(employee.nationality) },
       { label: t("Job position", "المسمى الوظيفي"), value: name(employee.jobPosition) },
       { label: t("Department", "القسم"), value: name(employee.department) },
       { label: t("Email", "البريد الإلكتروني"), value: display(employee.email) },
-      { label: t("Phone", "الهاتف"), value: `${employee.phoneCode} ${employee.phone}` },
-      { label: t("National ID / Iqama number", "رقم الهوية / الإقامة"), value: display(employee.nationalIdNo) },
-      { label: t("Passport number", "رقم الجواز"), value: display(employee.passportNo) },
+      { label: t("Phone", "الهاتف"), value: `${employee.phoneCode} ${employee.phone}`, direction: "ltr" },
+      { label: t("National ID / Iqama number", "رقم الهوية / الإقامة"), value: display(employee.nationalIdNo), direction: "ltr" },
+      { label: t("Passport number", "رقم الجواز"), value: display(employee.passportNo), direction: "ltr" },
       { label: t("Approval status", "حالة الموافقة"), value: employeeStatus(employee.approvalStatus, ar) },
       { label: t("Employment status", "الحالة الوظيفية"), value: employeeStatus(employee.employmentStatus, ar) },
       { label: t("Submitted by", "مقدم الطلب"), value: display(employee.submitterName) },
@@ -142,9 +144,10 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
     catch (cause) { console.error("Could not copy passport address:", cause); setCopyStatus("error"); }
   }
   const renderRows = (rows: Row[]) => <dl className="grid gap-3 sm:grid-cols-2">{rows.map((row) => <div key={row.label}>
-    <dt className="text-sm">{row.label}</dt><dd className="whitespace-pre-wrap break-words font-medium">{row.value}</dd>
+    <dt className="text-sm">{row.label}</dt><dd className="whitespace-pre-wrap break-words font-medium">{row.direction ? <bdi dir={row.direction}>{row.value}</bdi> : row.value}</dd>
   </div>)}</dl>;
   return <section>
+    {admin && profilePrint && <EmployeeProfilePrint id={id} onClose={() => setProfilePrint(false)} />}
     {action && employee && <EmployeeActionDialog id={id} action={action} initial={salary ?? undefined}
       onClose={() => setAction(null)} onDone={() => {
         setAction(null); setLoading(true); setError("");
@@ -158,6 +161,8 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       <h1 className="text-2xl font-bold">{t("Employee dossier", "ملف الموظف")}</h1>
       <div className="flex flex-wrap gap-2">
         <Link className={buttonClass} href={admin ? "/employees" : "/"}>{t("Back", "العودة")}</Link>
+        {admin && employee?.employmentStatus === "ACTIVE" && !loading && <Link className={`${buttonClass} print:hidden`} href={`/settings/lookups?section=users&employeeId=${encodeURIComponent(employee.id)}`}>{t("Set as Shop User", "تعيين كمستخدم للمحل")}</Link>}
+        {admin && <button type="button" className={`${buttonClass} bg-brand-gold text-brand-navy print:hidden`} disabled={!employee || loading} onClick={() => setProfilePrint(true)}>{t("Print Profile (A4)", "طباعة ملف الموظف")}</button>}
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => setTransfer(true)}>{t("Transfer / Change status", "نقل / تغيير الحالة")}</button>
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={print}>{t("Print A4 / PDF", "طباعة A4 / PDF")}</button>
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button>
@@ -173,7 +178,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
           {employee.photoUrl ? <Image src={employee.photoUrl} width={105} height={135} unoptimized alt={t("Employee photo", "صورة الموظف")} className="aspect-[35/45] w-28 rounded border border-border object-cover" />
             : <div className="flex aspect-[35/45] w-28 items-center justify-center rounded border border-border text-center text-sm text-muted">{t("No photo", "لا توجد صورة")}</div>}
           <div><h2 className="text-xl font-bold">{employee.empCode} — {employee.nameEn} / {employee.nameAr}</h2>
-            <p className="mt-2">{employee.shop.shopCode} — {name(employee.shop)} · VAT {employee.shop.company.companySlot} — {name(employee.shop.company)}</p>
+            <p className="mt-2">{employee.shop.shopCode} — {name(employee.shop)} · {ar ? employee.shop.company.nameAr : employee.shop.company.nameEn}</p>
             <div className="mt-3 flex flex-wrap gap-2"><span className="rounded border border-brand-gold px-2 py-1">{employeeStatus(employee.approvalStatus, ar)}</span>
               <span className="rounded border border-border px-2 py-1">{employeeStatus(employee.employmentStatus, ar)}</span></div>
             {admin && employee.approvalStatus === "PENDING_ADMIN_APPROVAL" && <div className="mt-3 flex gap-2">
@@ -202,17 +207,20 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
         {employee.approvalStatus === "APPROVED" && <button type="button" className={buttonClass} onClick={() => setAction("salary")}>{t("Edit salary", "تعديل الراتب")}</button>}
       </div>{renderRows(salaryRows)}</article>}
       {history && <article className="mb-4 rounded-xl border border-border bg-surface p-5"><h2 className="mb-3 text-lg font-bold">{t("Transfer & status history", "سجل النقل والحالة")}</h2><TransferTable rows={history} /></article>}
-      <div className="print-only"><PrintLayout company={employee.shop.company} title={t("Employee full dossier", "ملف الموظف الكامل")}>
-        {employee.photoUrl && <Image src={employee.photoUrl} width={105} height={135} unoptimized alt={t("Employee photo", "صورة الموظف")} className="mb-3 h-28 w-auto object-contain" />}
-        {sections.map((section) => <section key={section.title} className="mb-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{section.title}</h2>{renderRows(section.rows)}</section>)}
-        <section><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Documents", "الوثائق")}</h2>
-          <div className="grid grid-cols-3 gap-3">{documents.map((doc) => <div key={doc.label} className="break-inside-avoid">
+      <div className="print-only"><PrintLayout company={employee.shop.company} title={t("Employee full dossier", "ملف الموظف الكامل")} reference={employee.empCode}
+        subtitle={`${employee.shop.shopCode} — ${name(employee.shop)}`}>
+        <div className="print-identity"><div><strong>{employee.empCode} — {employee.nameEn} / {employee.nameAr}</strong>
+          <p>{employee.shop.shopCode} — {name(employee.shop)}</p><p>{employeeStatus(employee.approvalStatus, ar)} · {employeeStatus(employee.employmentStatus, ar)}</p></div>
+          {employee.photoUrl && <Image src={employee.photoUrl} width={96} height={112} unoptimized alt={t("Employee photo", "صورة الموظف")} />}</div>
+        {sections.map((section) => <PrintInfoCard key={section.title} title={section.title}>{renderRows(section.rows)}</PrintInfoCard>)}
+        <section data-print-section={t("Documents", "الوثائق")}><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Documents", "الوثائق")}</h2>
+          <div className="print-attachments">{documents.map((doc) => <div key={doc.label}>
             <p className="font-bold">{doc.label}</p><p>{t("Expiry", "الانتهاء")}: {date(doc.expiry)}</p>
             {doc.url ? <Image src={doc.url} width={300} height={190} unoptimized alt={doc.label} className="max-h-32 w-auto object-contain" /> : <p>{t("Not uploaded", "لم يتم الرفع")}</p>}
           </div>)}</div>
         </section>
-        {includeSalary && salary && <section className="mt-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Salary breakdown", "تفاصيل الراتب")}</h2>{renderRows(salaryRows)}</section>}
-        {history && history.length > 0 && <section className="mt-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Transfer & status history", "سجل النقل والحالة")}</h2><TransferTable rows={history} /></section>}
+        {includeSalary && salary && <PrintInfoCard title={t("Salary breakdown", "تفاصيل الراتب")}>{renderRows(salaryRows)}</PrintInfoCard>}
+        {history && history.length > 0 && <section data-print-section={t("Transfer & status history", "سجل النقل والحالة")} className="mt-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Transfer & status history", "سجل النقل والحالة")}</h2><TransferTable rows={history} /></section>}
       </PrintLayout></div>
     </>}
   </section>;

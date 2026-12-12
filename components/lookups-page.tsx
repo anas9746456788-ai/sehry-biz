@@ -7,8 +7,12 @@ import { buttonClass, inputClass, responseError } from "@/components/company-sha
 import type { Company } from "@/components/company-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf } from "@/lib/exports";
-import { cardTypes, lookupTypes } from "@/lib/lookup-types";
+import { cardTypes } from "@/lib/lookup-types";
 import type { LookupRow, LookupType } from "@/lib/lookup-types";
+import { CompaniesPage } from "@/components/companies-page";
+import { UsersPage } from "@/components/users-page";
+
+type SettingsSection = LookupType | "companies" | "users";
 
 const labels: Record<LookupType, [string, string]> = {
   "shop-categories": ["Shop Categories", "تصنيفات الفروع"],
@@ -68,7 +72,7 @@ function displayRow(row: LookupRow, ar: boolean): Record<string, string> {
     status: row.isActive ? (ar ? "نشط" : "Active") : (ar ? "غير نشط" : "Inactive"),
     account: row.coaAccount ? `${row.coaAccount.accountCode} — ${ar ? row.coaAccount.nameAr : row.coaAccount.nameEn}` : "",
     wpsBankCode: row.wpsBankCode ?? "", isoCode: row.isoCode ?? "",
-    company: row.company ? `${ar ? "الشركة" : "Slot"} ${row.company.companySlot} — ${ar ? row.company.nameAr : row.company.nameEn}` : "",
+    company: row.company ? (ar ? row.company.nameAr : row.company.nameEn) : "",
     cardType: row.cardType ?? "", defaultRatePct: row.defaultRatePct ?? "", vatPct: row.vatPct ?? "",
     effectiveFrom: row.effectiveFrom?.slice(0, 10) ?? "", accountCode: row.accountCode ?? "",
     accountType: row.accountType ?? "", system: row.isSystemAccount ? (ar ? "نعم" : "Yes") : (ar ? "لا" : "No"),
@@ -95,11 +99,15 @@ async function fetchLookups(type: LookupType, signal?: AbortSignal): Promise<[Lo
   return Promise.all([responses[0].json(), responses[1].json(), responses[2].json()]);
 }
 
-export function LookupsPage() {
+export function LookupsPage({ currentUserId, initialSection, initialEmployeeId }: {
+  currentUserId: string; initialSection: "companies" | "users"; initialEmployeeId?: string;
+}) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [type, setType] = useState<LookupType>("shop-categories");
+  const [section, setSection] = useState<SettingsSection>(initialSection);
+  const [pendingEmployeeId, setPendingEmployeeId] = useState(initialEmployeeId);
   const [rows, setRows] = useState<LookupRow[]>([]);
   const [accounts, setAccounts] = useState<LookupRow[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -191,22 +199,42 @@ export function LookupsPage() {
     </label>
   );
   const errorText = (messages[error] ?? messages.SERVER_ERROR)[ar ? 1 : 0];
+  const groups: { en: string; ar: string; items: SettingsSection[]; icon: string }[] = [
+    { en: "Organization", ar: "المؤسسة", items: ["companies", "users", "shop-categories"], icon: "M4 21V4h10v17M14 9h6v12M2 21h20" },
+    { en: "Finance & POS", ar: "المالية ونقاط البيع", items: ["card-mdr-rates", "banks", "expense-categories", "chart-of-accounts"], icon: "M3 6h18v13H3zM3 10h18M7 15h4" },
+    { en: "HR & People", ar: "الموارد البشرية", items: ["nationalities", "job-positions", "departments"], icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
+  ];
+  const sectionName = (item: SettingsSection) => item === "companies" ? t("Companies", "الشركات") : item === "users" ? t("Users", "المستخدمون") : labels[item][ar ? 1 : 0];
+  function selectSection(item: SettingsSection) {
+    if (item !== "users") setPendingEmployeeId(undefined);
+    setSection(item);
+    if (item !== "companies" && item !== "users" && item !== type) { setRows([]); setLoading(true); setError(""); setType(item); }
+    setFilter(""); setCompanyFilter(""); setEditing(null);
+  }
 
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("Settings", "الإعدادات")}</h1>
+      <h1 className="text-2xl font-bold">{t("Settings", "الإعدادات")}</h1>
+      <label className="mt-4 block md:hidden"><span className="sr-only">{t("Settings section", "قسم الإعدادات")}</span>
+        <select className={inputClass} value={section} disabled={saving} onChange={(event) => selectSection(event.target.value as SettingsSection)}>
+          {groups.map((group) => <optgroup key={group.en} label={ar ? group.ar : group.en}>{group.items.map((item) => <option key={item} value={item}>{sectionName(item)}</option>)}</optgroup>)}
+        </select>
+      </label>
+      <div className="mt-6 grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)]">
+        <nav aria-label={t("Settings sections", "أقسام الإعدادات")} className="hidden rounded-xl border border-border bg-surface p-3 md:block">
+          {groups.map((group) => <div key={group.en} className="mb-4 last:mb-0"><h2 className="px-3 py-2 text-xs font-semibold uppercase text-muted">{ar ? group.ar : group.en}</h2>
+            {group.items.map((item) => <button key={item} type="button" disabled={saving} aria-current={section === item ? "page" : undefined} onClick={() => selectSection(item)}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm ${section === item ? "bg-brand-navy text-brand-gold-highlight" : "hover:bg-background"}`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-5 shrink-0"><path d={group.icon} /></svg>{sectionName(item)}
+            </button>)}</div>)}
+        </nav>
+        <div className="min-w-0">
+        {section === "companies" ? <CompaniesPage /> : section === "users" ? <UsersPage currentUserId={currentUserId} initialEmployeeId={pendingEmployeeId} /> : <>
+        <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
           <button type="button" className={buttonClass} onClick={() => void exportExcel()}>{t("Export Excel", "تصدير Excel")}</button>
         </div>
-      </div>
-      <div role="tablist" aria-label={t("Lookup categories", "فئات القوائم")} className="mt-6 flex flex-wrap gap-2">
-        {lookupTypes.map((tab) => <button key={tab} type="button" role="tab" aria-selected={type === tab} disabled={saving}
-          onClick={() => { if (tab !== type) { setRows([]); setLoading(true); setError(""); setType(tab); } setFilter(""); setCompanyFilter(""); setEditing(null); }}
-          className={`${buttonClass} ${type === tab ? "border-brand-gold bg-brand-gold text-brand-navy" : ""}`}>
-          {labels[tab][ar ? 1 : 0]}
-        </button>)}
       </div>
       <div className="mt-6 rounded-xl border border-border bg-surface p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -218,7 +246,7 @@ export function LookupsPage() {
             {type === "card-mdr-rates" && <label className="text-sm">{t("VAT company", "الشركة الضريبية")}
               <select className={inputClass} value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
                 <option value="">{t("All", "الكل")}</option>
-                {companies.map((company) => <option key={company.id} value={company.id}>{t("Slot", "الشركة")} {company.companySlot} — {ar ? company.nameAr : company.nameEn}</option>)}
+                {companies.map((company) => <option key={company.id} value={company.id}>{ar ? company.nameAr : company.nameEn}</option>)}
               </select>
             </label>}
             {type !== "chart-of-accounts" && <button type="button" className={`${buttonClass} bg-brand-gold text-brand-navy`}
@@ -270,7 +298,7 @@ export function LookupsPage() {
               <label className="block text-sm">{t("VAT company", "الشركة الضريبية")}
                 <select required className={inputClass} value={String(form.companyId)} onChange={(event) => setForm({ ...form, companyId: event.target.value })}>
                   <option value="">{t("Select company", "اختر الشركة")}</option>
-                  {companies.map((company) => <option key={company.id} value={company.id}>{t("Slot", "الشركة")} {company.companySlot} — {ar ? company.nameAr : company.nameEn}</option>)}
+                  {companies.map((company) => <option key={company.id} value={company.id}>{ar ? company.nameAr : company.nameEn}</option>)}
                 </select>
               </label>
               <label className="block text-sm">{t("Card type", "نوع البطاقة")}
@@ -298,6 +326,9 @@ export function LookupsPage() {
           <tbody>{reportRows.map(({ row, values }) => <tr key={row.id}>{reportColumns.map((column) => <td className="border-b px-2 py-2" key={column.key}>{values[column.key] || "—"}</td>)}</tr>)}</tbody>
         </table>
       </PrintLayout></div>
+      </>}
+        </div>
+      </div>
     </section>
   );
 }

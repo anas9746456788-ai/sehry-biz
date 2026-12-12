@@ -25,7 +25,7 @@ export function shopRows(shop: Shop, ar: boolean): { label: string; value: strin
     { label: t("Shop code", "رمز الفرع"), value: shop.shopCode },
     { label: t("English name", "الاسم بالإنجليزية"), value: shop.nameEn },
     { label: t("Arabic name", "الاسم بالعربية"), value: shop.nameAr },
-    { label: t("VAT company", "الشركة الضريبية"), value: `VAT ${shop.company.companySlot} — ${ar ? shop.company.nameAr : shop.company.nameEn}` },
+    { label: t("VAT company", "الشركة الضريبية"), value: ar ? shop.company.nameAr : shop.company.nameEn },
     { label: t("Company code", "رمز الشركة"), value: shop.company.companyCode },
     { label: t("Company name (English)", "اسم الشركة بالإنجليزية"), value: shop.company.nameEn },
     { label: t("Company name (Arabic)", "اسم الشركة بالعربية"), value: shop.company.nameAr },

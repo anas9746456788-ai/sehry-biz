@@ -16,9 +16,9 @@ export function TransferTable({ rows }: { rows: Transfer[] }) {
   const shop = (item: Transfer["fromShop"]) => item ? `${item.shopCode} — ${ar ? item.nameAr : item.nameEn}` : "—";
   return <div className="overflow-x-auto"><table className="w-full text-start text-sm">
     <thead><tr>{[t("Date", "التاريخ"), t("Employee", "الموظف"), t("From", "من"), t("To", "إلى"), t("Status", "الحالة"),
-      t("Changed by", "بواسطة"), t("Remarks", "ملاحظات")].map((label) => <th className="p-2 text-start" key={label}>{label}</th>)}</tr></thead>
+      t("Changed by", "بواسطة"), t("Remarks", "ملاحظات")].map((label, index) => <th className="p-2 text-start" data-print-code={index === 0 ? "" : undefined} key={label}>{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id} className="border-t border-border">
-      <td className="p-2">{row.effectiveDate.slice(0, 10)}</td><td className="p-2">{row.employee ? `${row.employee.empCode} — ${ar ? row.employee.nameAr : row.employee.nameEn}` : "—"}</td>
+      <td className="p-2" data-print-code="">{row.effectiveDate.slice(0, 10)}</td><td className="p-2">{row.employee ? `${row.employee.empCode} — ${ar ? row.employee.nameAr : row.employee.nameEn}` : "—"}</td>
       <td className="p-2">{shop(row.fromShop)}</td><td className="p-2">{shop(row.toShop)}</td>
       <td className="p-2">{employeeStatus(row.oldStatus ?? "", ar)} → {employeeStatus(row.newStatus ?? "", ar)}</td>
       <td className="p-2">{row.changedByName ?? "—"}</td><td className="p-2">{row.remarks ?? "—"}</td>

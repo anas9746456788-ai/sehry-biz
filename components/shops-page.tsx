@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +26,7 @@ async function loadData(): Promise<[Shop[], Company[], Category[]]> {
 }
 
 export function ShopsPage() {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
@@ -126,7 +129,7 @@ export function ShopsPage() {
         <label className="text-sm font-medium">{t("VAT company", "الشركة الضريبية")}
           <select required className={inputClass} value={form.companyId} onChange={(event) => setForm({ ...form, companyId: event.target.value })}>
             <option value="">{t("Select company", "اختر الشركة")}</option>
-            {companies.map((company) => <option key={company.id} value={company.id}>VAT {company.companySlot} — {ar ? company.nameAr : company.nameEn}</option>)}
+            {companies.map((company) => <option key={company.id} value={company.id}>{ar ? company.nameAr : company.nameEn}</option>)}
           </select>
         </label>
         <label className="text-sm font-medium">{t("Category", "التصنيف")}
@@ -183,7 +186,7 @@ export function ShopsPage() {
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
       <label className="text-sm">{t("VAT company", "الشركة الضريبية")}
         <select className={inputClass} value={slot} onChange={(event) => setSlot(event.target.value)}>
-          <option value="">{t("All", "الكل")}</option><option value="1">VAT 1</option><option value="2">VAT 2</option>
+          <option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option>
         </select>
       </label>
       <label className="text-sm">{t("Category", "التصنيف")}
@@ -212,7 +215,7 @@ export function ShopsPage() {
         return <article key={shop.id} className="rounded-xl border border-border bg-surface p-5">
           {shop.photoUrl && <Image src={shop.photoUrl} width={240} height={180} unoptimized alt={t("Shop photo", "صورة الفرع")} className="mb-3 aspect-4/3 w-full max-w-60 rounded object-cover" />}
           <h2 className="text-lg font-semibold">{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</h2>
-          <p className="mt-1 text-sm text-muted">VAT {shop.company.companySlot} — {ar ? shop.company.nameAr : shop.company.nameEn}</p>
+          <p className="mt-1 text-sm text-muted">{ar ? shop.company.nameAr : shop.company.nameEn}</p>
           <p className="mt-1 text-sm text-muted">{ar ? shop.category.nameAr : shop.category.nameEn} · {settlementLabel(shop.settlementType, ar)} · {shop.status === "ACTIVE" ? t("Active", "نشط") : t("Inactive", "غير نشط")}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={buttonClass} onClick={() => openForm(shop)}>{t("Edit", "تعديل")}</button>
@@ -222,11 +225,11 @@ export function ShopsPage() {
         </article>;
       })}</div>
     </>}
-    <div className="print-only"><PrintLayout title={t("Shops", "الفروع")} company={companyHeader}>
+    <div className="print-only"><PrintLayout title={t("Shops", "الفروع")} company={companyHeader} consolidated={!slot}>
       <table className="w-full text-sm"><thead><tr>{[t("Shop code", "رمز الفرع"), t("Name", "الاسم"), t("Company", "الشركة"), t("Category", "التصنيف"), t("Settlement", "التسوية"), t("Status", "الحالة")].map((heading) =>
         <th key={heading} className="border-b p-2 text-start">{heading}</th>)}</tr></thead>
         <tbody>{filtered.map((shop) => <tr key={shop.id}><td className="p-2">{shop.shopCode}</td><td className="p-2">{ar ? shop.nameAr : shop.nameEn}</td>
-          <td className="p-2">VAT {shop.company.companySlot}</td><td className="p-2">{ar ? shop.category.nameAr : shop.category.nameEn}</td>
+          <td className="p-2">{ar ? shop.company.nameAr : shop.company.nameEn}</td><td className="p-2">{ar ? shop.category.nameAr : shop.category.nameEn}</td>
           <td className="p-2">{settlementLabel(shop.settlementType, ar)}</td><td className="p-2">{shop.status === "ACTIVE" ? t("Active", "نشط") : t("Inactive", "غير نشط")}</td></tr>)}</tbody>
       </table>
     </PrintLayout></div>

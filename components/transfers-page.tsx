@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyLabels } from "@/components/company-labels";
+
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
@@ -11,6 +13,7 @@ import type { Transfer } from "@/components/transfer-shared";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 
 export function TransfersPage({ admin }: { admin: boolean }) {
+  const { nameForSlot } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -57,7 +60,7 @@ export function TransfersPage({ admin }: { admin: boolean }) {
     {error && <p role="alert" className="mb-4 text-status-danger">{t("Could not complete the request.", "تعذر إكمال الطلب.")}</p>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-3">
       {admin && <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
-        <option value="all">{t("All", "الكل")}</option><option value="slot1">VAT 1</option><option value="slot2">VAT 2</option></select></label>}
+        <option value="all">{t("All", "الكل")}</option><option value="slot1">{nameForSlot(1)}</option><option value="slot2">{nameForSlot(2)}</option></select></label>}
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}>
         <option value="">{t("All", "الكل")}</option>{options?.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
       <label>{t("Employee", "الموظف")}<select className={inputClass} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
@@ -68,6 +71,6 @@ export function TransfersPage({ admin }: { admin: boolean }) {
       onDone={() => { setDialog(false); setEmployeeId(""); setRevision((n) => n + 1); }} />}
     <div className="rounded-xl border border-border bg-surface p-4"><TransferTable rows={rows} /></div>
     {admin && <div className="print-only"><PrintLayout title={t("Transfer & status history", "سجل النقل والحالة")}
-      company={companies.find((item) => item.companySlot === (scope === "slot1" ? 1 : scope === "slot2" ? 2 : 0))}><TransferTable rows={rows} /></PrintLayout></div>}
+      company={companies.find((item) => item.companySlot === (scope === "slot1" ? 1 : scope === "slot2" ? 2 : 0))} consolidated={scope === "all"}><TransferTable rows={rows} /></PrintLayout></div>}
   </section>;
 }

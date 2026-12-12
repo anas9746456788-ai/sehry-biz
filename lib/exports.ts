@@ -22,7 +22,9 @@ export function exportToPdf(): void {
     throw new Error("PDF export requires a PrintLayout on the page.");
   }
 
-  window.print();
+  if (window.dispatchEvent(new Event("shehry:print-options", { cancelable: true }))) {
+    throw new Error("Print options are unavailable.");
+  }
 }
 
 export async function exportToXlsx({

@@ -109,7 +109,8 @@ test("dashboard APIs isolate VAT scopes and restrict managers to assigned active
     const anotherDay = date.today.getUTCDate() === 1 ? offset(1) : date.monthStart;
     const sale = async (companyId: bigint, shopId: bigint, saleDate: Date, amount: string) => {
       const item = await prisma.dailyPosSale.create({ data: {
-        companyId, shopId, saleDate, totalGross: amount, outputVat: "0", netSettlement: amount, postedBy: manager.user.id,
+        companyId, shopId, saleDate, totalGross: amount, cashAmt: new Prisma.Decimal(amount).minus(1), visaGross: "1",
+        outputVat: "1.25", mdrInputVat: "0.13", netSettlement: amount, postedBy: manager.user.id,
       } });
       ids.sales.push(item.id);
     };
@@ -124,7 +125,7 @@ test("dashboard APIs isolate VAT scopes and restrict managers to assigned active
     const bill = async (number: number, companyId: bigint, shopId: bigint, amount: string) => {
       const item = await prisma.purchaseBill.create({ data: {
         companyId, shopId, supplierId: supplier.id, billNumber: `D${number}${suffix}`, billDate: date.today,
-        amountExclTax: amount, taxAmount: "0", totalAmount: amount, paymentMethod: "CASH", createdBy: manager.user.id,
+        amountExclTax: amount, taxAmount: "0.23", totalAmount: amount, paymentMethod: "CASH", createdBy: manager.user.id,
       } });
       ids.bills.push(item.id);
     };
@@ -134,7 +135,7 @@ test("dashboard APIs isolate VAT scopes and restrict managers to assigned active
     const expense = async (number: number, companyId: bigint, shopId: bigint | null, amount: string) => {
       const item = await prisma.companyExpense.create({ data: {
         expenseCode: `D${number}${suffix}`, companyId, shopId, categoryId: expenseCategory.id, expenseDate: date.today,
-        amountExclVat: amount, totalAmount: amount, paymentMethod: "CASH", createdBy: manager.user.id,
+        amountExclVat: amount, vatAmount: "0.07", totalAmount: amount, paymentMethod: "CASH", createdBy: manager.user.id,
       } });
       ids.expenses.push(item.id);
     };
@@ -148,6 +149,7 @@ test("dashboard APIs isolate VAT scopes and restrict managers to assigned active
     assert.equal(actual.slot1.counts.activeShops - baseline.slot1.counts.activeShops, 2);
     assert.equal(actual.slot2.counts.activeShops - baseline.slot2.counts.activeShops, 0);
     assert.equal(actual.slot1.counts.activeEmployees - baseline.slot1.counts.activeEmployees, 1);
+    assert.equal(actual.slot1.counts.activeVehicles - baseline.slot1.counts.activeVehicles, 1);
     assert.equal(actual.slot1.counts.pendingApprovals - baseline.slot1.counts.pendingApprovals, 1);
     for (const [key, count] of Object.entries({ red: 1, orange: 2, yellow: 2, green: 1 })) {
       const band = key as keyof AdminDashboard["expiry"];
@@ -161,6 +163,17 @@ test("dashboard APIs isolate VAT scopes and restrict managers to assigned active
     assert.equal(delta(actual.slot1.totals.today.bills, baseline.slot1.totals.today.bills), "27.13");
     assert.equal(delta(actual.slot1.totals.today.expenses, baseline.slot1.totals.today.expenses), "6.62");
     assert.equal(delta(actual.all.totals.today.expenses, baseline.all.totals.today.expenses), "8.62");
+    assert.equal(delta(actual.slot1.vat.output, baseline.slot1.vat.output), "3.75");
+    assert.equal(delta(actual.slot1.vat.input, baseline.slot1.vat.input), "0.99");
+    assert.equal(delta(actual.slot1.vat.net, baseline.slot1.vat.net), "2.76");
+    assert.equal(delta(actual.slot1.paymentMix.cash, baseline.slot1.paymentMix.cash), "1002.00");
+    assert.equal(delta(actual.slot1.paymentMix.card, baseline.slot1.paymentMix.card), "3.00");
+    const todayTrend = (dashboard: AdminDashboard) => dashboard.trend.find((item) => item.date === dashboard.asOfDate)!;
+    assert.equal(delta(todayTrend(actual.slot1).sales, todayTrend(baseline.slot1).sales), "1000.05");
+    assert.equal(delta(todayTrend(actual.slot1).outflow, todayTrend(baseline.slot1).outflow), "33.75");
+    assert.ok(actual.slot1.watchlist.length <= 5);
+    assert.ok(actual.slot1.watchlist.every((item) => item.severity !== "VALID" && item.company.companySlot === 1));
+    assert.deepEqual(actual.slot1.watchlist.map((item) => item.daysRemaining), actual.slot1.watchlist.map((item) => item.daysRemaining).sort((a, b) => a - b));
     assert.ok(actual.slot1.recentShops.some((shop) => shop.id === shop1.id.toString()));
     assert.ok(!actual.slot2.recentShops.some((shop) => shop.id === shop1.id.toString()));
     const managerResponse = await call("/api/dashboard/manager", "GET", manager.cookie);
