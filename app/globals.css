@@ -145,7 +145,7 @@ body {
 .label-sheet__line { width: 100%; font-family: Arial, sans-serif; text-align: center; white-space: nowrap; line-height: 1.08; }
 .label-sheet__line span { display: inline-block; transform-origin: center; }
 
-.print-layout--cards {
+.print-layout--id-card-sheet {
   box-sizing: border-box;
   width: 210mm;
   height: 297mm;
@@ -153,14 +153,39 @@ body {
   overflow: hidden;
   break-after: page;
 }
-.print-layout--cards:last-child { break-after: auto; }
-.card-sheet__grid {
+.print-layout--id-card-sheet:last-child { break-after: auto; }
+.id-card-sheet__grid {
   display: grid;
   direction: ltr;
   grid-template-columns: repeat(3, 54mm);
   grid-template-rows: repeat(3, 85.6mm);
   gap: 3mm;
 }
+.id-card-preview-list { display: grid; grid-template-columns: repeat(auto-fit, 54mm); gap: 1rem; align-items: start; }
+.id-card__company {
+  box-sizing: border-box;
+  height: 7mm;
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  overflow: hidden;
+  border-bottom: 1px solid #c89b3c;
+}
+.id-card__logo { flex: 0 0 auto; width: 10mm; height: 6mm; object-fit: contain; }
+.id-card__company-name { flex: 1; overflow: hidden; text-align: center; font-size: 7px; line-height: 1.05; }
+.id-card__photo-area { height: 16mm; display: grid; place-items: center; }
+.id-card__photo { width: 14mm; height: 15mm; object-fit: cover; border: 1px solid #cbd5e1; }
+.id-card__photo-empty { display: grid; place-items: center; font-size: 6px; }
+.id-card__names { display: flex; flex-direction: column; justify-content: center; max-height: 8mm; overflow: hidden; text-align: center; line-height: 1.05; }
+.id-card__names strong { font-size: 9px; }
+.id-card__names span { font-size: 7px; }
+.id-card__position { max-height: 4mm; overflow: hidden; text-align: center; font-size: 7px; line-height: 1.05; }
+.id-card__fields { height: 23mm; display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: .3mm; overflow: hidden; font-size: 7px; }
+.id-card__field { min-width: 0; display: grid; grid-template-columns: 12mm minmax(0, 1fr); align-items: center; gap: .8mm; overflow: hidden; line-height: 1; }
+.id-card__field strong { white-space: nowrap; font-size: 6px; }
+.id-card__field span { overflow: hidden; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.id-card__qr-area { height: 18mm; display: grid; place-items: center; border-top: 1px solid #c89b3c; }
+.id-card__qr { width: 17mm; height: 17mm; }
 
 .print-layout__company-header {
   display: grid;
@@ -210,7 +235,7 @@ body {
   margin: 0;
 }
 
-@page employee-card-sheet {
+@page employee-id-card-sheet {
   size: A4 portrait;
   margin: 0;
 }
@@ -289,7 +314,11 @@ body {
     padding: 4mm;
   }
   [data-print-layout].print-layout--labels { page: employee-label-sheet; width: 210mm; height: 297mm; padding: 8.8mm 0; overflow: hidden; }
-  [data-print-layout].print-layout--cards { page: employee-card-sheet; width: 210mm; height: 297mm; padding: 17.1mm 21mm; overflow: hidden; }
+  [data-print-layout].print-layout--id-card-sheet { page: employee-id-card-sheet; width: 210mm; height: 297mm; padding: 17.1mm 21mm; overflow: hidden; }
+  [data-print-layout].print-layout--id-card-sheet .id-card-sheet__grid { display: grid; grid-template-columns: repeat(3, 54mm); grid-template-rows: repeat(3, 85.6mm); gap: 3mm; }
+  [data-print-layout].print-layout--id-card-sheet [data-employee-id-card] { border: 0; }
+  [data-print-layout].print-layout--id-card-sheet [data-id-card-divider] { border-color: #c89b3c !important; }
+  [data-print-layout].print-layout--id-card-sheet .id-card-preview-list { display: none !important; }
   .label-sheet__cell { border: 0; }
 
   [data-print-layout] table { width: 100%; border-collapse: collapse; }

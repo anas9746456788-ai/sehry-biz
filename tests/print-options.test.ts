@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { exportToPdf } from "../lib/exports";
-import { defaultPrintOrientation, labelPageRule, printPageRule, printTimestamp } from "../lib/print";
+import { defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp } from "../lib/print";
 
 test("A4 orientation defaults to landscape only for wide reports", () => {
   assert.equal(defaultPrintOrientation(7, false), "landscape");
@@ -10,6 +10,7 @@ test("A4 orientation defaults to landscape only for wide reports", () => {
   assert.equal(printPageRule("landscape"), "@page { size: A4 landscape; margin: 12mm; }");
   assert.equal(printPageRule("portrait"), "@page { size: A4 portrait; margin: 12mm; }");
   assert.equal(labelPageRule(), "@page { size: A4 portrait; margin: 0; }");
+  assert.equal(idCardSheetPageRule(), "@page employee-id-card-sheet { size: A4 portrait; margin: 0; }");
 });
 
 test("print timestamps use the Riyadh calendar date", () => {

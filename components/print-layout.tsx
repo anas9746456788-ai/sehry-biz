@@ -16,7 +16,7 @@ export type PrintCompany = {
 type PrintLayoutProps = {
   children: ReactNode;
   company?: PrintCompany;
-  format?: "a4" | "thermal" | "labels" | "cards";
+  format?: "a4" | "thermal" | "labels" | "id-card-sheet";
   title: string;
   companyHeaders?: boolean;
   consolidated?: boolean;
@@ -70,8 +70,8 @@ export function PrintLayout({
     return <article className="print-layout print-layout--labels" data-print-layout data-label-sheet aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}>{children}</article>;
   }
-  if (format === "cards") {
-    return <article className="print-layout print-layout--cards" data-print-layout data-card-sheet aria-label={title}
+  if (format === "id-card-sheet") {
+    return <article className="print-layout print-layout--id-card-sheet" data-print-layout data-id-card-sheet aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}>{children}</article>;
   }
   return (

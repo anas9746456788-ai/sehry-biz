@@ -1,0 +1,125 @@
+import { Prisma } from "@prisma/client";
+
+export type JournalLineDraft = {
+  accountCode: string;
+  debit: Prisma.Decimal;
+  credit: Prisma.Decimal;
+  shopId?: bigint | null;
+  narration: string;
+};
+
+type SalePosting = {
+  shopId: bigint;
+  cashAmt: Prisma.Decimal;
+  totalGross: Prisma.Decimal;
+  outputVat: Prisma.Decimal;
+  totalMdrFee: Prisma.Decimal;
+  mdrInputVat: Prisma.Decimal;
+  netSettlement: Prisma.Decimal;
+};
+
+type BillPosting = {
+  shopId: bigint;
+  amountExclTax: Prisma.Decimal;
+  taxAmount: Prisma.Decimal;
+  totalAmount: Prisma.Decimal;
+  paymentMethod: string;
+};
+
+type ExpensePosting = {
+  shopId: bigint | null;
+  amountExclVat: Prisma.Decimal;
+  vatAmount: Prisma.Decimal;
+  totalAmount: Prisma.Decimal;
+  paymentMethod: string;
+  categoryAccountCode: string;
+};
+
+type PayrollSlipPosting = {
+  shopId: bigint;
+  grossSalary: Prisma.Decimal;
+  gosiDeduction: Prisma.Decimal;
+  unpaidLeaveDeduction: Prisma.Decimal;
+  advanceDeduction: Prisma.Decimal;
+  statutoryDeductionArt91: Prisma.Decimal;
+  otherDeductions: Prisma.Decimal;
+  netSalary: Prisma.Decimal;
+};
+
+function line(
+  accountCode: string,
+  debit: Prisma.Decimal.Value,
+  credit: Prisma.Decimal.Value,
+  narration: string,
+  shopId?: bigint | null,
+): JournalLineDraft {
+  return { accountCode, debit: new Prisma.Decimal(debit), credit: new Prisma.Decimal(credit), narration, shopId };
+}
+
+function money(value: Prisma.Decimal): Prisma.Decimal {
+  return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+export function saleJournalLines(sale: SalePosting): JournalLineDraft[] {
+  const netRevenue = money(sale.totalGross.minus(sale.outputVat));
+  return [
+    line("1010", sale.cashAmt, 0, "Cash receipts", sale.shopId),
+    line("1020", sale.netSettlement, 0, "Card settlement receivable", sale.shopId),
+    line("5020", sale.totalMdrFee, 0, "Card processing charges", sale.shopId),
+    line("1030", sale.mdrInputVat, 0, "Card processing input VAT", sale.shopId),
+    line("4010", 0, netRevenue, "POS sales revenue", sale.shopId),
+    line("2020", 0, sale.outputVat, "POS output VAT", sale.shopId),
+  ];
+}
+
+export function billJournalLines(bill: BillPosting): JournalLineDraft[] {
+  const creditAccount = bill.paymentMethod === "CREDIT" ? "2010" : bill.paymentMethod === "CASH" ? "1010" : "1020";
+  return [
+    line("5010", bill.amountExclTax, 0, "Purchases and cost of goods", bill.shopId),
+    line("1030", bill.taxAmount, 0, "Purchase input VAT", bill.shopId),
+    line(creditAccount, 0, bill.totalAmount, bill.paymentMethod === "CREDIT" ? "Supplier payable" : "Purchase payment", bill.shopId),
+  ];
+}
+
+export function expenseJournalLines(expense: ExpensePosting): JournalLineDraft[] {
+  const creditAccount = expense.paymentMethod === "CASH" ? "1010" : "1020";
+  return [
+    line(expense.categoryAccountCode, expense.amountExclVat, 0, "Expense", expense.shopId),
+    line("1030", expense.vatAmount, 0, "Expense input VAT", expense.shopId),
+    line(creditAccount, 0, expense.totalAmount, "Expense payment", expense.shopId),
+  ];
+}
+
+export function payrollJournalLines(slips: PayrollSlipPosting[]): JournalLineDraft[] {
+  return slips.flatMap((slip) => {
+    const expenseReduction = slip.unpaidLeaveDeduction.plus(slip.statutoryDeductionArt91).plus(slip.otherDeductions);
+    return [
+      line("6010", slip.grossSalary, 0, "Gross payroll", slip.shopId),
+      line("2030", 0, slip.netSalary, "Net salaries payable", slip.shopId),
+      line("2040", 0, slip.gosiDeduction, "GOSI payable", slip.shopId),
+      line("1040", 0, slip.advanceDeduction, "Salary advance recovery", slip.shopId),
+      line("6010", 0, expenseReduction, "Payroll deductions", slip.shopId),
+    ];
+  });
+}
+
+export function assertBalancedJournal(lines: JournalLineDraft[]): { debit: Prisma.Decimal; credit: Prisma.Decimal } {
+  if (!lines.length) throw new Error("EMPTY_JOURNAL");
+  let debit = new Prisma.Decimal(0);
+  let credit = new Prisma.Decimal(0);
+  for (const entry of lines) {
+    const rowDebit = entry.debit.toDecimalPlaces(2);
+    const rowCredit = entry.credit.toDecimalPlaces(2);
+    if (rowDebit.isNegative() || rowCredit.isNegative() ||
+      (rowDebit.isZero() && rowCredit.isZero()) || (!rowDebit.isZero() && !rowCredit.isZero()) ||
+      !rowDebit.equals(entry.debit) || !rowCredit.equals(entry.credit) ||
+      rowDebit.abs().gt("9999999999999.99") || rowCredit.abs().gt("9999999999999.99") ||
+      !entry.accountCode) {
+      throw new Error("INVALID_JOURNAL");
+    }
+    debit = debit.plus(rowDebit);
+    credit = credit.plus(rowCredit);
+  }
+  if (!debit.equals(credit)) throw new Error("UNBALANCED_JOURNAL");
+  return { debit, credit };
+}

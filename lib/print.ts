@@ -12,6 +12,10 @@ export function labelPageRule(): string {
   return "@page { size: A4 portrait; margin: 0; }";
 }
 
+export function idCardSheetPageRule(): string {
+  return "@page employee-id-card-sheet { size: A4 portrait; margin: 0; }";
+}
+
 export function printTimestamp(language: "en" | "ar", date = new Date()): string {
   return new Intl.DateTimeFormat(language === "ar" ? "ar-SA" : "en-GB", {
     timeZone: "Asia/Riyadh", calendar: "gregory", dateStyle: "medium", timeStyle: "short",

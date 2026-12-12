@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/company-shared";
-import { defaultPrintOrientation, labelPageRule, printPageRule, printTimestamp, type PrintOrientation } from "@/lib/print";
+import { defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp, type PrintOrientation } from "@/lib/print";
 import { profileFields, profileSections, profileSelection, type ProfileKey, type ProfileSelection } from "@/lib/employee-profile";
 
 type Option = { label: string; elements: Element[]; selected: boolean };
-type Options = { headers: Element[]; summaries: Element[]; signatures: Element[]; columns: Option[]; sections: Option[]; stockSheet: boolean };
+type Options = { headers: Element[]; summaries: Element[]; signatures: Element[]; columns: Option[]; sections: Option[]; labelSheet: boolean; idCardSheet: boolean };
 
 export function EmployeeProfileOptions({ language, external, selection, onChange, onPrint, onClose }: {
   language: "en" | "ar"; external: boolean; selection: ProfileSelection;
@@ -62,7 +62,8 @@ function collectOptions(): Options {
   const find = (selector: string) => layouts.flatMap((layout) => Array.from(layout.querySelectorAll(selector)));
   return { headers: find(".print-layout__company-header"), summaries: find("[data-print-summary]"),
     signatures: find("[data-print-signatures]"), columns: makeOptions(columns), sections: makeOptions(sections),
-    stockSheet: layouts.length > 0 && layouts.every((layout) => layout.hasAttribute("data-label-sheet") || layout.hasAttribute("data-card-sheet")) };
+    labelSheet: layouts.length > 0 && layouts.every((layout) => layout.hasAttribute("data-label-sheet")),
+    idCardSheet: layouts.length > 0 && layouts.every((layout) => layout.hasAttribute("data-id-card-sheet")) };
 }
 
 export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
@@ -113,7 +114,7 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
     excluded.current = hidden;
     hidden.forEach((element) => element.setAttribute("data-print-excluded", ""));
     const style = document.createElement("style");
-    style.textContent = current.stockSheet ? labelPageRule() : printPageRule(orientation);
+    style.textContent = current.labelSheet ? labelPageRule() : current.idCardSheet ? idCardSheetPageRule() : printPageRule(orientation);
     document.head.appendChild(style);
     pageStyle.current = style;
     const value = printTimestamp(language);
@@ -127,7 +128,7 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
     <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl">
       <h2 id="print-options-title" className="mb-4 text-xl font-bold">{t("Print options", "خيارات الطباعة")}</h2>
       <div className="space-y-3">
-        {options.stockSheet ? <p>{t("Print at actual size (100%) and turn off browser headers and footers.", "اطبع بالحجم الفعلي (١٠٠٪) وأوقف ترويسة المتصفح وتذييله.")}</p> : <>
+        {options.labelSheet || options.idCardSheet ? <p>{t("Print at actual size (100%) and turn off browser headers and footers.", "اطبع بالحجم الفعلي (١٠٠٪) وأوقف ترويسة المتصفح وتذييله.")}</p> : <>
         {options.columns.length > 0 && options.sections.length === 0 && <fieldset><legend className="mb-2 font-semibold">{t("Orientation", "اتجاه الصفحة")}</legend>
           <div className="flex gap-5">{(["portrait", "landscape"] as const).map((value) => <label key={value} className="flex items-center gap-2">
             <input type="radio" name="print-orientation" checked={orientation === value} onChange={() => setOrientation(value)} />

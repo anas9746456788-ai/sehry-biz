@@ -33,7 +33,7 @@ const navigation = [
   { href: "/partners", en: "Partners", ar: "الشركاء", icon: "M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a6 6 0 0 1 12 0v2 M16 4a4 4 0 0 1 0 7 M16 15a5 5 0 0 1 6 5v1" },
   { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
   { href: "/employee-labels", en: "Employee Labels", ar: "ملصقات الموظفين", icon: "M4 4h16v16H4z M4 9h16 M4 15h16 M9 4v16 M15 4v16" },
-  { href: "/employee-cards", en: "Employee ID Cards", ar: "بطاقات الموظفين", icon: "M4 3h16v18H4z M8 8a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 14c0-2 1-3 3-3s3 1 3 3 M15 8h2 M15 12h2 M7 17h10" },
+  { href: "/employee-id-cards", en: "Employee ID Cards", ar: "بطاقات الموظفين", icon: "M4 3h16v18H4z M8 8a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 14c0-2 1-3 3-3s3 1 3 3 M15 8h2 M15 12h2 M7 17h10" },
   { href: "/employees/transfers", en: "Transfers", ar: "سجل النقل والحالة", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
   { href: "/staff-ledger", en: "Leave & Advances", ar: "الإجازات والسلف", icon: "M4 4h16v16H4z M4 8h16 M8 2v4 M16 2v4 M8 12h3 M8 16h8" },
   { href: "/payroll", en: "Payroll", ar: "الرواتب", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4" },
