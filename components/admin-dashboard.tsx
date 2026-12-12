@@ -71,6 +71,8 @@ export function AdminDashboard() {
     { label: t("This month POS sales", "مبيعات نقاط البيع هذا الشهر"), value: formatSar(data.totals.month.sales, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.sales, ar)}` },
     { label: t("This month purchase bills", "فواتير المشتريات هذا الشهر"), value: formatSar(data.totals.month.bills, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.bills, ar)}` },
     { label: t("This month expenses", "المصروفات هذا الشهر"), value: formatSar(data.totals.month.expenses, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.expenses, ar)}` },
+    { label: t("Partner payouts this month", "مدفوعات الشركاء هذا الشهر"), value: formatSar(data.totals.month.partnerPayouts, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.partnerPayouts, ar)}`, href: "/partners" },
+    { label: t("Partner receipts this month", "مقبوضات الشركاء هذا الشهر"), value: formatSar(data.totals.month.partnerReceipts, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.partnerReceipts, ar)}`, href: "/partners" },
   ] : [];
   const reportRows = data ? [
     { label: t("Scope", "النطاق"), value: scopeName },

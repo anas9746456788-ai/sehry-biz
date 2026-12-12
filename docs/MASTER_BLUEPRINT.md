@@ -54,6 +54,7 @@ You are a Senior Full-Stack ERP Architect and Engineer building **Shehry_Biz**, 
 - **Step 15:** Supplier Credit Dues & Partial Payments (`supplier_payments`) + Advanced Indexed Bill Search & Bulk Export (Print/PDF/Excel).
 - **Step 16:** Company & Shop Expenses (Auto `EXP-0001`, Shop/HQ, Employee/Vehicle link, Receipt upload) + Expense Detail & Voucher Print.
 - **Step 17:** Partners Master (Auto `PRT-0001`), Fixed Payout Ledger & Variable Asset Receipt (Monthly Trend Chart) + Partner Statement Print.
+  - Partner entries record actual payouts and receipts, not automatically accrued amounts or balances. Monthly fixed amounts are current agreement terms, not historical rate snapshots. Posted entries are retained without edit/delete because the existing schema has no reversal or correction fields.
 - **Step 18:** 1-Day Leave Entry (`PAID`/`UNPAID`) + Salary Advance Ledger (auto carry-forward balance) + Employee Advance & Leave Statement Print.
 - **Step 19:** Bulk WPS/GOSI Payroll Engine (500+ staff batch, Art. 107 Overtime, Art. 91–93 Deductions, EN/AR Amount in Words) + Bilingual Salary Slip with Fingerprint Box (Merged PDF, Individual ZIP, Excel).
 - **Step 20:** Employee Print Utility 1 — **A4 33-Label Sticker Print** (`70 x 25.4 mm`, 3x11, `8.8 mm` top/bottom margin, 5 centered lines, Start Position 1–33, X/Y mm calibration offset, auto font-shrink).

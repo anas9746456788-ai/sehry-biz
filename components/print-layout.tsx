@@ -16,6 +16,14 @@ type PrintLayoutProps = {
   title: string;
 };
 
+export function PrintCompanyHeader({ company }: { company: PrintCompany }) {
+  return <header className="print-layout__company-header" style={{ borderBottomColor: "#C89B3C" }}>
+    {company.logoUrl ? <Image src={company.logoUrl} alt={`${company.nameEn} logo`} width={60} height={60} unoptimized className="print-layout__company-logo" /> : null}
+    <div className="print-layout__company-names"><p>{company.nameEn}</p><p lang="ar" dir="rtl">{company.nameAr}</p></div>
+    <dl className="print-layout__company-details"><div><dt>VAT TRN</dt><dd>{company.vatTrn}</dd></div><div><dt>CR No.</dt><dd>{company.crNumber}</dd></div></dl>
+  </header>;
+}
+
 export function PrintLayout({
   children,
   company,
@@ -29,37 +37,7 @@ export function PrintLayout({
       aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}
     >
-      {company && <header
-        className="print-layout__company-header"
-        style={{ borderBottomColor: "#C89B3C" }}
-      >
-        {company.logoUrl ? (
-          <Image
-            src={company.logoUrl}
-            alt={`${company.nameEn} logo`}
-            width={60}
-            height={60}
-            unoptimized
-            className="print-layout__company-logo"
-          />
-        ) : null}
-        <div className="print-layout__company-names">
-          <p>{company.nameEn}</p>
-          <p lang="ar" dir="rtl">
-            {company.nameAr}
-          </p>
-        </div>
-        <dl className="print-layout__company-details">
-          <div>
-            <dt>VAT TRN</dt>
-            <dd>{company.vatTrn}</dd>
-          </div>
-          <div>
-            <dt>CR No.</dt>
-            <dd>{company.crNumber}</dd>
-          </div>
-        </dl>
-      </header>}
+      {company && <PrintCompanyHeader company={company} />}
       <h1 className="mb-6 text-xl font-bold">{title}</h1>
       {children}
     </article>

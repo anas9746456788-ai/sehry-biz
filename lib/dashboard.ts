@@ -33,7 +33,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const month = { gte: date.monthStart, lt: date.nextMonth };
   const today = { gte: date.today, lt: date.tomorrow };
   const [companies, totalShops, activeShops, activeEmployees, pendingApprovals, alerts,
-    monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops] = await prisma.$transaction(async (tx) => Promise.all([
+    monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
@@ -50,19 +50,23 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
       where: companyFilter, select: { id: true, shopCode: true, nameEn: true, nameAr: true, status: true, company: { select: { companySlot: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5,
     }),
+    tx.partnerTransaction.groupBy({ by: ["txnType", "txnDate"], where: { txnDate: month, ...(slot ? { companyId: { in: (await tx.company.findMany({ where: { companySlot: slot }, select: { id: true } })).map((company) => company.id) } } : {}) },
+      _sum: { amount: true } }),
   ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
   }
   const expiry = alerts.summary;
   const money = (value: Prisma.Decimal | null) => (value ?? new Prisma.Decimal(0)).toFixed(2);
+  const partnerTotal = (type: string, todayOnly: boolean) => partnerTotals.filter((row) => row.txnType === type && (!todayOnly || (row.txnDate >= date.today && row.txnDate < date.tomorrow)))
+    .reduce((sum, row) => sum.plus(row._sum.amount ?? 0), new Prisma.Decimal(0)).toFixed(2);
   return {
     scope, asOfDate: date.today.toISOString().slice(0, 10), companies,
     counts: { totalShops, activeShops, activeEmployees, pendingApprovals },
     expiry: { red: expiry.EXPIRED, orange: expiry.URGENT, yellow: expiry.UPCOMING, green: expiry.VALID },
     totals: {
-      month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount) },
-      today: { sales: money(todaySales._sum.totalGross), bills: money(todayBills._sum.totalAmount), expenses: money(todayExpenses._sum.totalAmount) },
+      month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", false), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", false) },
+      today: { sales: money(todaySales._sum.totalGross), bills: money(todayBills._sum.totalAmount), expenses: money(todayExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", true), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", true) },
     },
     recentShops,
   };
