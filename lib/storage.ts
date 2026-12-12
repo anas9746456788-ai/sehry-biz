@@ -74,12 +74,18 @@ export async function saveImage(file: File, folder: string, maxOutputBytes?: num
     if (metadata.format !== expectedFormat || (metadata.pages ?? 1) > 1) {
       throw new ApiError(415, "INVALID_IMAGE_TYPE");
     }
-    const resized = (size: number, quality: number) => image.clone().rotate().resize({
-      width: size, height: size, fit: "inside", withoutEnlargement: true,
-    }).webp({ quality }).toBuffer();
+    const resized = (size: number, quality: number) => {
+      const rotated = image.clone().rotate();
+      return (folder === "employees" ? rotated : rotated.resize({
+        width: size, height: size, fit: "inside", withoutEnlargement: true,
+      })).webp({ quality }).toBuffer();
+    };
     output = await resized(800, 82);
     if (maxOutputBytes && output.length > maxOutputBytes) {
-      for (const [size, quality] of [[800, 68], [800, 54], [800, 40], [600, 40], [450, 35]]) {
+      const attempts = folder === "employees"
+        ? [[800, 68], [800, 54], [800, 40], [800, 30], [800, 20], [800, 10]]
+        : [[800, 68], [800, 54], [800, 40], [600, 40], [450, 35]];
+      for (const [size, quality] of attempts) {
         output = await resized(size, quality);
         if (output.length <= maxOutputBytes) break;
       }

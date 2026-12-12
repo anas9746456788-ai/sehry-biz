@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
 
 const actions = [
@@ -17,6 +18,7 @@ export function ManagerDashboard() {
   const ar = language === "ar";
   const { selectedShop, loading, error } = useManagerDashboard();
   const [selected, setSelected] = useState<number | null>(null);
+  const router = useRouter();
   return <section className="mx-auto max-w-4xl">
     <h1 className="mb-4 text-2xl font-bold">{ar ? "عمليات الفرع" : "Shop operations"}</h1>
     {loading && <p className="mb-4 text-muted">{ar ? "جارٍ تحميل الفروع..." : "Loading assigned shops..."}</p>}
@@ -29,7 +31,10 @@ export function ManagerDashboard() {
     </p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {actions.map((action, index) => <button key={action.en} type="button" disabled={!selectedShop || loading || error}
-        aria-expanded={selected === index} onClick={() => setSelected(selected === index ? null : index)}
+        aria-expanded={index === 3 ? undefined : selected === index} onClick={() => {
+          if (index === 3 && selectedShop) router.push(`/employees/new?shopId=${encodeURIComponent(selectedShop.id)}`);
+          else setSelected(selected === index ? null : index);
+        }}
         className="min-h-28 rounded-xl border border-brand-gold bg-surface p-4 text-center text-base font-semibold text-foreground hover:bg-brand-gold hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-not-allowed disabled:opacity-50">
         {ar ? action.ar : action.en}
       </button>)}

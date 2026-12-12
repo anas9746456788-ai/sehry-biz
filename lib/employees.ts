@@ -1,0 +1,104 @@
+import { Prisma } from "@prisma/client";
+import { ApiError, apiError } from "@/lib/api";
+import { parseId } from "@/lib/auth";
+
+export const employeeSelect = {
+  id: true, empCode: true, shopId: true, nameEn: true, nameAr: true, nationalityId: true,
+  jobPositionId: true, departmentId: true, email: true, phoneCode: true, phone: true,
+  passportAddress: true, passportZipCode: true, photoUrl: true, nationalIdNo: true, saudiIdImgUrl: true,
+  saudiIdExp: true, baladiyaImgUrl: true, baladiyaExp: true, passportNo: true, passportImgUrl: true,
+  passportExp: true, bankId: true, bankIban: true, paymentMethod: true, contractType: true,
+  isExternal: true, extEmployerName: true, extEmployerPhone: true, careOfDetails: true, careOfPhone: true,
+  approvalStatus: true, employmentStatus: true, createdAt: true,
+  shop: { select: { shopCode: true, nameEn: true, nameAr: true, company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } } } },
+} satisfies Prisma.EmployeeSelect;
+
+export type EmployeeRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeSelect }>;
+
+export function parseEmployeeInput(body: unknown) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
+  const data = body as Record<string, unknown>;
+  function text(key: string, max: number, required = false): string | null {
+    const value = data[key];
+    if (value === undefined || value === null || value === "") {
+      if (required) throw new ApiError(400, "INVALID_INPUT");
+      return null;
+    }
+    if (typeof value !== "string" || value.trim().length > max || (required && !value.trim())) throw new ApiError(400, "INVALID_INPUT");
+    return value.trim() || null;
+  }
+  function id(key: string, required = false): bigint | null {
+    const value = text(key, 19, required);
+    if (!value) return null;
+    const parsed = parseId(value);
+    if (!parsed) throw new ApiError(400, "INVALID_REFERENCE");
+    return parsed;
+  }
+  function date(key: string): Date | null {
+    const value = text(key, 10);
+    if (!value) return null;
+    const result = new Date(`${value}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(result.getTime()) || result.toISOString().slice(0, 10) !== value) throw new ApiError(400, "INVALID_DATE");
+    return result;
+  }
+  const iban = text("bankIban", 34)?.replace(/\s/g, "").toUpperCase() ?? null;
+  if (iban) {
+    if (!/^SA\d{2}[A-Z0-9]{20}$/.test(iban)) throw new ApiError(400, "INVALID_IBAN");
+    const rearranged = iban.slice(4) + iban.slice(0, 4);
+    let remainder = 0;
+    for (const char of rearranged) {
+      const digits = char >= "A" && char <= "Z" ? String(char.charCodeAt(0) - 55) : char;
+      for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+    }
+    if (remainder !== 1) throw new ApiError(400, "INVALID_IBAN");
+  }
+  if (typeof data.isExternal !== "boolean") throw new ApiError(400, "INVALID_INPUT");
+  const shopId = id("shopId", true), nationalityId = id("nationalityId", true), jobPositionId = id("jobPositionId", true);
+  if (!shopId || !nationalityId || !jobPositionId) throw new ApiError(400, "INVALID_REFERENCE");
+  return {
+    shopId, nationalityId, jobPositionId, departmentId: id("departmentId"), bankId: id("bankId"),
+    nameEn: text("nameEn", 200, true)!, nameAr: text("nameAr", 200, true)!,
+    email: text("email", 150), phoneCode: text("phoneCode", 10, true)!, phone: text("phone", 25, true)!,
+    passportAddress: text("passportAddress", 5000), passportZipCode: text("passportZipCode", 20),
+    nationalIdNo: text("nationalIdNo", 20), saudiIdExp: date("saudiIdExp"), baladiyaExp: date("baladiyaExp"),
+    passportNo: text("passportNo", 30), passportExp: date("passportExp"), bankIban: iban,
+    paymentMethod: text("paymentMethod", 20, true)!, contractType: text("contractType", 20, true)!,
+    isExternal: data.isExternal,
+    extEmployerName: data.isExternal ? text("extEmployerName", 200, true) : null,
+    extEmployerPhone: data.isExternal ? text("extEmployerPhone", 30, true) : null,
+    careOfDetails: text("careOfDetails", 250), careOfPhone: text("careOfPhone", 30),
+  };
+}
+
+export async function assertEmployeeShop(tx: Prisma.TransactionClient, shopId: bigint, userId: bigint, manager: boolean) {
+  if (manager) {
+    const assignment = await tx.$queryRaw<{ id: bigint }[]>`
+      SELECT id FROM "user_shop_assignments" WHERE "shop_id" = ${shopId} AND "user_id" = ${userId} FOR KEY SHARE
+    `;
+    if (!assignment.length) throw new ApiError(403, "ACCESS_DENIED");
+  }
+  const shop = await tx.shop.findUnique({ where: { id: shopId }, select: {
+    id: true, userAssignments: { where: { userId }, select: { id: true } },
+  } });
+  if (!shop) throw new ApiError(400, "INVALID_REFERENCE");
+  if (manager && !shop.userAssignments.length) throw new ApiError(403, "ACCESS_DENIED");
+}
+
+export async function nextEmployeeCode(tx: Prisma.TransactionClient) {
+  await tx.$executeRaw`LOCK TABLE "employees" IN SHARE ROW EXCLUSIVE MODE`;
+  const rows = await tx.$queryRaw<{ max_code: string }[]>`
+    SELECT COALESCE(MAX(SUBSTRING("emp_code" FROM 5)::bigint), 0)::text AS max_code
+    FROM "employees" WHERE "emp_code" ~ '^EMP-[0-9]{4,16}$'
+  `;
+  const next = BigInt(rows[0].max_code) + BigInt(1);
+  if (next > BigInt("9999999999999999")) throw new ApiError(409, "EMP_CODE_EXHAUSTED");
+  return `EMP-${next.toString().padStart(4, "0")}`;
+}
+
+export function employeeError(error: unknown): Response {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002") return Response.json({ error: "DUPLICATE_EMPLOYEE", message: { en: "Employee code or national ID already exists.", ar: "رمز الموظف أو رقم الهوية مستخدم بالفعل." } }, { status: 409 });
+    if (error.code === "P2003") return Response.json({ error: "INVALID_REFERENCE" }, { status: 400 });
+  }
+  return apiError(error);
+}

@@ -16,6 +16,16 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
       });
       if (!shop) throw new ApiError(404, "NOT_FOUND");
     }
+    if (parts[0] === "employees") {
+      const url = `/api/uploads/${parts.join("/")}`;
+      const employee = await prisma.employee.findFirst({
+        where: {
+          OR: [{ photoUrl: url }, { saudiIdImgUrl: url }, { baladiyaImgUrl: url }, { passportImgUrl: url }],
+          ...(user.role === "SHOP_MANAGER" ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}),
+        }, select: { id: true },
+      });
+      if (!employee) throw new ApiError(404, "NOT_FOUND");
+    }
     const image = await readImage(parts);
     return new Response(new Uint8Array(image), {
       headers: {

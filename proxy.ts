@@ -7,6 +7,9 @@ export async function proxy(request: NextRequest) {
 
   const session = await getSessionFromToken(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) return NextResponse.redirect(new URL("/login", request.url));
+  if (session.role === "SHOP_MANAGER" &&
+      (request.nextUrl.pathname === "/employees" || request.nextUrl.pathname.startsWith("/employees/")) &&
+      request.nextUrl.pathname !== "/employees/new") return NextResponse.redirect(new URL("/", request.url));
   if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/") ||
        request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/") ||
        request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/") ||

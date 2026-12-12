@@ -251,6 +251,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link href="/shops" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "الفروع" : "Shops"}
                 </Link>
+                <Link href="/employees" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "الموظفون" : "Employees"}
+                </Link>
                 <Link href="/settings/lookups" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "الإعدادات الأساسية / القوائم" : "Master Settings / Lookups"}
                 </Link>
