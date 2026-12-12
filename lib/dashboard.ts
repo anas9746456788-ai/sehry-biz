@@ -33,7 +33,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const month = { gte: date.monthStart, lt: date.nextMonth };
   const today = { gte: date.today, lt: date.tomorrow };
   const [companies, totalShops, activeShops, activeEmployees, pendingApprovals, alerts,
-    monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals] = await prisma.$transaction(async (tx) => Promise.all([
+    monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals, advances, leaveCount] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
@@ -52,6 +52,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     }),
     tx.partnerTransaction.groupBy({ by: ["txnType", "txnDate"], where: { txnDate: month, ...(slot ? { companyId: { in: (await tx.company.findMany({ where: { companySlot: slot }, select: { id: true } })).map((company) => company.id) } } : {}) },
       _sum: { amount: true } }),
+    tx.salaryAdvance.aggregate({ where: slot ? { companyId: { in: (await tx.company.findMany({ where: { companySlot: slot }, select: { id: true } })).map((company) => company.id) } } : {}, _sum: { remainingBalance: true } }),
+    tx.employeeLeave.count({ where: { leaveDate: month, ...(slot ? { shopId: { in: (await tx.shop.findMany({ where: { company: { companySlot: slot } }, select: { id: true } })).map((shop) => shop.id) } } : {}) } }),
   ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
@@ -64,6 +66,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     scope, asOfDate: date.today.toISOString().slice(0, 10), companies,
     counts: { totalShops, activeShops, activeEmployees, pendingApprovals },
     expiry: { red: expiry.EXPIRED, orange: expiry.URGENT, yellow: expiry.UPCOMING, green: expiry.VALID },
+    staff: { advanceBalance: money(advances._sum.remainingBalance), leaveDaysThisMonth: leaveCount },
     totals: {
       month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", false), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", false) },
       today: { sales: money(todaySales._sum.totalGross), bills: money(todayBills._sum.totalAmount), expenses: money(todayExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", true), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", true) },

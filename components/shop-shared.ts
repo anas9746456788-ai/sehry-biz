@@ -70,6 +70,7 @@ export function shopErrorMessage(code: string, ar: boolean): string {
     INVALID_IMAGE: ["The image is invalid or too large to decode.", "الصورة غير صالحة أو كبيرة جدًا للمعالجة."],
     PHOTO_UPLOAD_FAILED: ["Shop saved, but photo upload failed. Try saving again.", "تم حفظ الفرع، لكن تحميل الصورة فشل. حاول الحفظ مرة أخرى."],
     CONCURRENT_UPDATE: ["Another update occurred. Reload and try again.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
+    SHOP_HAS_STAFF_HISTORY: ["The VAT company cannot be changed because this shop has leave or advance records.", "لا يمكن تغيير الشركة الضريبية لوجود سجلات إجازات أو سلف لهذا الفرع."],
     NOT_FOUND: ["Shop not found.", "الفرع غير موجود."],
     SERVER_ERROR: ["The request failed. Please try again.", "فشل الطلب. حاول مرة أخرى."],
   };

@@ -33,10 +33,18 @@ export async function PATCH(request: Request, context: Context) {
     const patch = await readJson(request);
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new ApiError(400, "INVALID_INPUT");
     const shop = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM shops WHERE id = ${id} FOR UPDATE`;
       const existing = await tx.shop.findUnique({ where: { id } });
       if (!existing) throw new ApiError(404, "NOT_FOUND");
       const input = parseShopInput({ ...serializeForJson(existing), ...patch });
       await assertShopReferences(tx, input.companyId, input.categoryId);
+      if (input.companyId !== existing.companyId) {
+        const [advance, leave] = await Promise.all([
+          tx.salaryAdvance.findFirst({ where: { shopId: id }, select: { id: true } }),
+          tx.employeeLeave.findFirst({ where: { shopId: id }, select: { id: true } }),
+        ]);
+        if (advance || leave) throw new ApiError(409, "SHOP_HAS_STAFF_HISTORY");
+      }
       return tx.shop.update({ where: { id }, data: input, select: shopSelect });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return jsonResponse(shop);

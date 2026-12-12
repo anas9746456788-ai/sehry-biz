@@ -73,6 +73,8 @@ export function AdminDashboard() {
     { label: t("This month expenses", "المصروفات هذا الشهر"), value: formatSar(data.totals.month.expenses, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.expenses, ar)}` },
     { label: t("Partner payouts this month", "مدفوعات الشركاء هذا الشهر"), value: formatSar(data.totals.month.partnerPayouts, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.partnerPayouts, ar)}`, href: "/partners" },
     { label: t("Partner receipts this month", "مقبوضات الشركاء هذا الشهر"), value: formatSar(data.totals.month.partnerReceipts, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.partnerReceipts, ar)}`, href: "/partners" },
+    { label: t("Outstanding advances", "السلف المتبقية"), value: formatSar(data.staff.advanceBalance, ar), detail: "", href: "/staff-ledger" },
+    { label: t("Leave days this month", "أيام الإجازة هذا الشهر"), value: String(data.staff.leaveDaysThisMonth), detail: "", href: "/staff-ledger" },
   ] : [];
   const reportRows = data ? [
     { label: t("Scope", "النطاق"), value: scopeName },

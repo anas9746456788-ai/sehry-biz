@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
 
@@ -17,7 +16,6 @@ export function ManagerDashboard() {
   const { language } = useLanguage();
   const ar = language === "ar";
   const { selectedShop, loading, error } = useManagerDashboard();
-  const [selected, setSelected] = useState<number | null>(null);
   const router = useRouter();
   return <section className="mx-auto max-w-4xl">
     <h1 className="mb-4 text-2xl font-bold">{ar ? "عمليات الفرع" : "Shop operations"}</h1>
@@ -31,21 +29,17 @@ export function ManagerDashboard() {
     </p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {actions.map((action, index) => <button key={action.en} type="button" disabled={!selectedShop || loading || error}
-        aria-expanded={index === 0 || index === 1 || index === 2 || index === 3 || index === 5 ? undefined : selected === index} onClick={() => {
+        onClick={() => {
           if (index === 0 && selectedShop) router.push("/manager-sales");
           else if (index === 1 && selectedShop) router.push("/manager-bills");
           else if (index === 2 && selectedShop) router.push("/manager-expenses");
           else if (index === 3 && selectedShop) router.push(`/employees/new?shopId=${encodeURIComponent(selectedShop.id)}`);
+          else if (index === 4 && selectedShop) router.push("/manager-advances");
           else if (index === 5 && selectedShop) router.push("/transfers");
-          else setSelected(selected === index ? null : index);
         }}
         className="min-h-28 rounded-xl border border-brand-gold bg-surface p-4 text-center text-base font-semibold text-foreground hover:bg-brand-gold hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-not-allowed disabled:opacity-50">
         {ar ? action.ar : action.en}
       </button>)}
     </div>
-    {selected !== null && selectedShop && <div role="status" className="mt-4 rounded-xl border border-brand-gold bg-surface p-4">
-      <p className="font-semibold">{ar ? actions[selected].ar : actions[selected].en}</p>
-      <p className="mt-1 text-sm text-muted">{ar ? "غير متاح حاليًا." : "Not available yet."}</p>
-    </div>}
   </section>;
 }
