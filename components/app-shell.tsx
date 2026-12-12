@@ -30,6 +30,7 @@ const navigation = [
   { href: "/sales", en: "Daily Sales", ar: "المبيعات اليومية", icon: "M4 4h16v16H4z M7 8h10 M7 12h3 M14 12h3 M7 16h3 M14 16h3" },
   { href: "/suppliers", en: "Suppliers", ar: "الموردون", icon: "M3 5h11v11H3z M14 9h4l3 3v4h-7z M6 16a2 2 0 1 0 4 0 M16 16a2 2 0 1 0 4 0" },
   { href: "/bills", en: "Purchase Bills", ar: "فواتير المشتريات", icon: "M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8 M8 12h8 M8 16h5" },
+  { href: "/expenses", en: "Expenses", ar: "المصروفات", icon: "M4 5h16v15H4z M4 9h16 M8 14h4 M8 17h7" },
   { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
   { href: "/employees/transfers", en: "Transfers", ar: "سجل النقل والحالة", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
   { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },

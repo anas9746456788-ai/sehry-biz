@@ -17,13 +17,13 @@ function safePath(segments: string[]): string {
   if (segments.length !== 2 ||
       !/^[a-z0-9-]+$/.test(segments[0]) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webp|pdf)$/.test(segments[1]) ||
-      (segments[1].endsWith(".pdf") && !["vehicles", "sales", "bills"].includes(segments[0]))) {
+      (segments[1].endsWith(".pdf") && !["vehicles", "sales", "bills", "expenses"].includes(segments[0]))) {
     throw new ApiError(400, "INVALID_UPLOAD_PATH");
   }
   return path.join(root, ...segments);
 }
 
-async function saveDocument(file: File, folder: "vehicles" | "sales" | "bills"): Promise<string> {
+async function saveDocument(file: File, folder: "vehicles" | "sales" | "bills" | "expenses"): Promise<string> {
   if (file.type !== "application/pdf") return saveImage(file, folder, 250 * 1024);
   if (!file.size || file.size > MAX_IMAGE_BYTES) throw new ApiError(413, "FILE_TOO_LARGE");
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -48,6 +48,10 @@ export async function saveSalesDocument(file: File): Promise<string> {
 
 export async function saveBillDocument(file: File): Promise<string> {
   return saveDocument(file, "bills");
+}
+
+export async function saveExpenseDocument(file: File): Promise<string> {
+  return saveDocument(file, "expenses");
 }
 
 function assertInsideRoot(realRoot: string, target: string): void {

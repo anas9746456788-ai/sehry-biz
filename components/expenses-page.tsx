@@ -1,0 +1,174 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLanguage, useManagerDashboard } from "@/components/app-shell";
+import { buttonClass, inputClass } from "@/components/company-shared";
+import { DocumentCard } from "@/components/document-card";
+import { PrintLayout, type PrintCompany } from "@/components/print-layout";
+import { calculateExpense } from "@/lib/expenses-calc";
+import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import type { ExpenseRecord, managerExpense } from "@/lib/expenses";
+import type { JsonSafe } from "@/lib/serialize";
+
+type Expense = JsonSafe<ExpenseRecord>;
+type Row = Expense | JsonSafe<ReturnType<typeof managerExpense>>;
+type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; status: string; companyId?: string; company?: { companySlot: number } };
+type Category = { id: string; nameEn: string; nameAr: string };
+type Company = PrintCompany & { id: string; companySlot: number };
+type Account = { id: string; accountCode: string; nameEn: string; nameAr: string; isActive: boolean };
+type Options = { shops: Shop[]; categories: Category[]; companies: Company[] };
+const payments: Record<string, [string, string]> = { CASH: ["Cash", "نقد"], CARD: ["Card", "بطاقة"], TRANSFER: ["Transfer", "تحويل"] };
+function today() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+async function errorCode(response: Response) { const result = await response.json() as { error?: string }; return result.error ?? `HTTP_${response.status}`; }
+
+function AddCategory({ onClose, onCreated }: { onClose: () => void; onCreated: (category: Category) => void }) {
+  const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
+  const [accounts, setAccounts] = useState<Account[]>([]), [nameEn, setNameEn] = useState(""), [nameAr, setNameAr] = useState(""), [account, setAccount] = useState("");
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/lookups/chart-of-accounts", { signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error(await errorCode(response));
+      setAccounts((await response.json() as Account[]).filter((item) => item.isActive));
+    }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
+    return () => controller.abort();
+  }, []);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/lookups/expense-categories", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nameEn, nameAr, coaAccountId: account, isActive: true }) });
+      if (!response.ok) throw new Error(await errorCode(response));
+      onCreated(await response.json() as Category);
+    } catch (cause) { console.error(cause); setError("save"); } finally { setBusy(false); }
+  }
+  return createPortal(<div role="dialog" aria-modal="true" aria-label={t("Add category", "إضافة تصنيف")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <form onSubmit={submit} className="w-full max-w-lg space-y-3 rounded-xl border border-border bg-surface p-5">
+      <h2 className="text-lg font-bold">{t("Add category", "إضافة تصنيف")}</h2>
+      {error && <p role="alert" className="text-status-danger">{t("Could not save category.", "تعذر حفظ التصنيف.")}</p>}
+      <label>{t("English name", "الاسم بالإنجليزية")}<input className={inputClass} required maxLength={120} value={nameEn} onChange={(e) => setNameEn(e.target.value)} /></label>
+      <label>{t("Arabic name", "الاسم بالعربية")}<input className={inputClass} required maxLength={120} value={nameAr} onChange={(e) => setNameAr(e.target.value)} /></label>
+      <label>{t("Account", "الحساب")}<select className={inputClass} required value={account} onChange={(e) => setAccount(e.target.value)}><option value="">{t("Select", "اختر")}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.accountCode} — {ar ? a.nameAr : a.nameEn}</option>)}</select></label>
+      <div className="flex gap-2"><button className={buttonClass} disabled={busy}>{t("Save", "حفظ")}</button><button type="button" className={buttonClass} onClick={onClose}>{t("Cancel", "إلغاء")}</button></div>
+    </form></div>, document.body);
+}
+
+function ExpenseForm({ options, setCategories, initial, defaultShop, manager, onSaved, onCancel }: {
+  options: Options; setCategories: (categories: Category[]) => void; initial?: Expense; defaultShop?: string; manager: boolean; onSaved: () => void; onCancel?: () => void;
+}) {
+  const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
+  const [shopId, setShopId] = useState(initial ? initial.shopId ?? "" : defaultShop ?? (manager ? options.shops.find((s) => s.status === "ACTIVE")?.id ?? "" : ""));
+  const [companyId, setCompanyId] = useState(initial?.companyId ?? ""), [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
+  const [date, setDate] = useState(initial?.expenseDate.slice(0, 10) ?? today), [amount, setAmount] = useState(initial?.totalAmount ?? "");
+  const [basis, setBasis] = useState<"NET" | "GROSS">("GROSS"), [taxable, setTaxable] = useState(initial ? Number(initial.vatAmount) > 0 : false);
+  const [paymentMethod, setPayment] = useState(initial?.paymentMethod ?? "CASH"), [refNo, setRef] = useState(initial?.refNo ?? "");
+  const [paidBy, setPaidBy] = useState(initial?.paidBy ?? ""), [remarks, setRemarks] = useState(initial?.remarks ?? "");
+  const [file, setFile] = useState<File | null>(null), [savedId, setSavedId] = useState(""), [adding, setAdding] = useState(false);
+  const [error, setError] = useState(""), [saving, setSaving] = useState(false);
+  let totals: ReturnType<typeof calculateExpense> | null = null;
+  try { totals = calculateExpense(amount, basis, taxable); } catch { /* An incomplete amount has no preview. */ }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setSaving(true); setError("");
+    try {
+      let id = savedId;
+      if (!id) {
+        const response = await fetch(initial ? `/api/expenses/${initial.id}` : "/api/expenses", { method: initial ? "PATCH" : "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ shopId, companyId: manager ? "" : companyId, categoryId, expenseDate: date, amount, basis, taxable, paymentMethod, refNo, paidBy, remarks }) });
+        if (!response.ok) throw new Error(await errorCode(response));
+        id = ((await response.json()) as Row).id; setSavedId(id);
+      }
+      if (file) {
+        const data = new FormData(); data.set("expenseId", id); data.set("file", file);
+        const response = await fetch("/api/expenses/upload", { method: "POST", body: data });
+        if (!response.ok) throw new Error(`UPLOAD:${await errorCode(response)}`);
+      }
+      onSaved();
+    } catch (cause) { console.error("Could not save expense:", cause); setError(cause instanceof Error ? cause.message : "SERVER_ERROR"); }
+    finally { setSaving(false); }
+  }
+  return <form onSubmit={submit} className="mb-5 space-y-4 rounded-xl border border-border bg-surface p-5">
+    <h2 className="text-xl font-semibold">{initial ? t("Edit expense", "تعديل المصروف") : t("Add expense", "إضافة مصروف")}</h2>
+    {error && <p role="alert" className="text-status-danger">{error.startsWith("UPLOAD:") ? t("Expense saved; receipt failed. Retry upload.", "تم حفظ المصروف، لكن تعذر رفع الإيصال. أعد المحاولة.") : t("Could not save the expense. Check the details.", "تعذر حفظ المصروف. تحقق من البيانات.")}</p>}
+    <fieldset disabled={saving || !!savedId} className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
+      {!manager && <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} required value={companyId} onChange={(e) => { setCompanyId(e.target.value); setShopId(""); }}>
+        <option value="">{t("Select", "اختر")}</option>{options.companies.map((c) => <option key={c.id} value={c.id}>VAT {c.companySlot} — {ar ? c.nameAr : c.nameEn}</option>)}</select></label>}
+      <label>{t("Shop", "الفرع")}<select className={inputClass} required={manager} value={shopId} onChange={(e) => setShopId(e.target.value)}>
+        <option value="">{manager ? t("Select shop", "اختر الفرع") : t("Company overhead", "مصروف الشركة")}</option>
+        {options.shops.filter((s) => s.status === "ACTIVE" && (manager || s.companyId === companyId)).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
+      <div><label htmlFor="expense-category">{t("Category", "التصنيف")}</label><div className="flex items-end gap-2"><select id="expense-category" className={inputClass} required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+        <option value="">{t("Select", "اختر")}</option>{options.categories.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select>
+        {!manager && <button type="button" className={`${buttonClass} shrink-0`} onClick={() => setAdding(true)}>+ {t("Add", "إضافة")}</button>}</div></div>
+      <label>{t("Expense date", "تاريخ المصروف")}<input type="date" className={inputClass} required value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <label>{t("Amount basis", "أساس المبلغ")}<select className={inputClass} value={basis} onChange={(e) => setBasis(e.target.value === "NET" ? "NET" : "GROSS")}><option value="GROSS">{t("Total including VAT", "الإجمالي شامل الضريبة")}</option><option value="NET">{t("Before VAT", "قبل الضريبة")}</option></select></label>
+      <label>{t("Amount (SAR)", "المبلغ (ر.س)")}<input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+      <label>{t("VAT", "الضريبة")}<select className={inputClass} value={taxable ? "15" : "0"} onChange={(e) => setTaxable(e.target.value === "15")}><option value="0">0%</option><option value="15">15%</option></select></label>
+      <label>{t("Payment method", "طريقة الدفع")}<select className={inputClass} value={paymentMethod} onChange={(e) => setPayment(e.target.value)}>{Object.entries(payments).map(([key, label]) => <option key={key} value={key}>{label[ar ? 1 : 0]}</option>)}</select></label>
+      <label>{t("Reference", "المرجع")}<input className={inputClass} maxLength={80} value={refNo} onChange={(e) => setRef(e.target.value)} /></label>
+      <label>{t("Paid by", "دفع بواسطة")}<input className={inputClass} maxLength={120} value={paidBy} onChange={(e) => setPaidBy(e.target.value)} /></label>
+      <label className="sm:col-span-2">{t("Remarks", "ملاحظات")}<input className={inputClass} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></label>
+      {totals && <div className="grid gap-2 sm:col-span-2 sm:grid-cols-3"><p>{t("Before VAT", "قبل الضريبة")}: {totals.net}</p><p>{t("VAT", "الضريبة")}: {totals.tax}</p><p>{t("Total", "الإجمالي")}: {totals.gross} SAR</p></div>}
+    </fieldset>
+    {adding && <AddCategory onClose={() => setAdding(false)} onCreated={(category) => { setCategories([...options.categories, category]); setCategoryId(category.id); setAdding(false); }} />}
+    <div className="max-w-56"><DocumentCard label={t("Receipt", "الإيصال")} allowPdf file={file} onChoose={setFile} onRemove={() => setFile(null)} /></div>
+    <div className="flex gap-2"><button className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={saving || (!savedId && !totals)}>{saving ? t("Saving...", "جارٍ الحفظ...") : savedId ? t("Retry upload", "إعادة رفع الإيصال") : t("Save", "حفظ")}</button>
+      {onCancel && <button type="button" className={buttonClass} onClick={onCancel}>{t("Cancel", "إلغاء")}</button>}</div>
+  </form>;
+}
+
+export function ExpensesPage({ manager }: { manager: boolean }) {
+  const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
+  const { selectedShop } = useManagerDashboard();
+  const [options, setOptions] = useState<Options>({ shops: [], categories: [], companies: [] });
+  const [rows, setRows] = useState<Row[]>([]), [summary, setSummary] = useState<{ count: number; net: string; tax: string; gross: string } | null>(null);
+  const [scope, setScope] = useState("all"), [shopId, setShopId] = useState(""), [categoryId, setCategoryId] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const [status, setStatus] = useState(""), [paymentMethod, setPayment] = useState(""), [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Expense | "new" | null>(manager ? "new" : null), [error, setError] = useState(""), [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/expenses/options", { signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error(await errorCode(r)); return r.json() as Promise<Options>; })
+      .then(setOptions).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController(), q = new URLSearchParams({ scope, shopId, categoryId, from, to, status, paymentMethod, search });
+    fetch(`/api/expenses?${q}`, { signal: controller.signal, cache: "no-store" }).then(async (r) => { if (!r.ok) throw new Error(await errorCode(r)); return r.json() as Promise<{ rows: Row[]; summary: typeof summary }>; })
+      .then((data) => { setRows(data.rows); setSummary(data.summary); }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
+    return () => controller.abort();
+  }, [scope, shopId, categoryId, from, to, status, paymentMethod, search, revision]);
+  async function action(row: Row, action: "LOCK" | "DELETE") {
+    if (!window.confirm(action === "LOCK" ? t("Lock this expense?", "هل تريد إقفال المصروف؟") : t("Delete this expense?", "هل تريد حذف المصروف؟"))) return;
+    try {
+      const response = await fetch(`/api/expenses/${row.id}`, action === "LOCK" ? { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) } : { method: "DELETE" });
+      if (!response.ok) throw new Error(await errorCode(response)); setRevision((n) => n + 1);
+    } catch (cause) { console.error(cause); setError("action"); }
+  }
+  const columns = [{ key: "code", header: t("Expense ID", "رقم المصروف") }, { key: "date", header: t("Date", "التاريخ") },
+    { key: "shop", header: t("Shop / overhead", "الفرع / الشركة") }, { key: "category", header: t("Category", "التصنيف") },
+    { key: "net", header: t("Before VAT", "قبل الضريبة") }, { key: "tax", header: t("VAT", "الضريبة") }, { key: "gross", header: t("Total", "الإجمالي") }, { key: "status", header: t("Status", "الحالة") }];
+  const data = rows.map((r) => ({ code: r.expenseCode, date: r.expenseDate.slice(0, 10), shop: r.shop ? (ar ? r.shop.nameAr : r.shop.nameEn) : t("Company overhead", "مصروف الشركة"),
+    category: ar ? r.category.nameAr : r.category.nameEn, net: r.amountExclVat, tax: r.vatAmount, gross: r.totalAmount, status: r.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح") }));
+  const table = <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th key={c.key} className="border-b border-border p-2 text-start">{c.header}</th>)}{!manager && <th className="print:hidden">{t("Actions", "الإجراءات")}</th>}</tr></thead><tbody>
+    {rows.map((row, i) => <tr key={row.id}>{columns.map((c) => <td key={c.key} className="border-b border-border p-2">{data[i][c.key as keyof typeof data[number]]}</td>)}
+      {!manager && <td className="p-2 print:hidden"><div className="flex gap-2"><Link className="underline" href={`/expenses/${row.id}`}>{t("Open", "فتح")}</Link>
+        {"company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button><button type="button" className="underline" onClick={() => void action(row, "LOCK")}>{t("Lock", "إقفال")}</button><button type="button" className="underline" onClick={() => void action(row, "DELETE")}>{t("Delete", "حذف")}</button></>}</div></td>}</tr>)}</tbody></table>;
+  return <section><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-bold">{manager ? t("Shop expenses", "مصروفات المحل") : t("Expenses", "المصروفات")}</h1>
+    {!manager && <div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => setEditing("new")}>{t("Add expense", "إضافة مصروف")}</button><button className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
+      <button className={buttonClass} onClick={() => void exportToXlsx({ columns, rows: data, fileName: "expenses", sheetName: "Expenses" }).catch((cause) => { console.error(cause); setError("export"); })}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
+    {error && <p role="alert" className="text-status-danger">{t("Could not complete the request.", "تعذر إكمال العملية.")}</p>}
+    {editing && (!manager || options.shops.length > 0) && <ExpenseForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id} options={options} setCategories={(categories) => setOptions((current) => ({ ...current, categories }))} manager={manager}
+      initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined} onSaved={() => { setEditing(manager ? "new" : null); setRevision((n) => n + 1); }} onCancel={manager ? undefined : () => setEditing(null)} />}
+    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" onClick={() => { setScope(item); setShopId(""); }} className={`rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? 1 : 2}`}</button>)}</div>
+      {summary && <div className="mb-4 grid gap-2 sm:grid-cols-4">{[[t("Expenses", "المصروفات"), String(summary.count)], [t("Before VAT", "قبل الضريبة"), `${summary.net} SAR`], [t("Input VAT", "ضريبة المدخلات"), `${summary.tax} SAR`], [t("Total", "الإجمالي"), `${summary.gross} SAR`]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3">{label}<p className="font-bold">{amount}</p></div>)}</div>}</>}
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}><option value="">{t("All", "الكل")}</option>{!manager && <option value="overhead">{t("Company overhead", "مصروف الشركة")}</option>}{options.shops.filter((s) => scope === "all" || s.company?.companySlot === (scope === "slot1" ? 1 : 2)).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
+      <label>{t("Category", "التصنيف")}<select className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">{t("All", "الكل")}</option>{options.categories.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select></label>
+      <label>{t("From", "من")}<input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>{t("To", "إلى")}<input type="date" className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      <label>{t("Status", "الحالة")}<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("All", "الكل")}</option><option value="OPEN">{t("Open", "مفتوح")}</option><option value="LOCKED">{t("Locked", "مقفل")}</option></select></label>
+      <label>{t("Payment method", "طريقة الدفع")}<select className={inputClass} value={paymentMethod} onChange={(e) => setPayment(e.target.value)}><option value="">{t("All", "الكل")}</option>{Object.entries(payments).map(([key, labels]) => <option key={key} value={key}>{labels[ar ? 1 : 0]}</option>)}</select></label>
+      <label>{t("Search", "بحث")}<input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+    </div><div className="overflow-x-auto rounded border border-border bg-surface p-3">{table}{!rows.length && <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}</div>
+    {!manager && <div className="print-only"><PrintLayout title={t("Expenses", "المصروفات")} company={options.companies.find((c) => scope !== "all" && c.companySlot === (scope === "slot1" ? 1 : 2))}>{scope === "all" && <p>{t("All / Consolidated", "الكل / موحد")}</p>}{table}</PrintLayout></div>}
+  </section>;
+}
