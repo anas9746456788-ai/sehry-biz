@@ -195,7 +195,7 @@ export function LookupsPage() {
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("Master Settings / Lookups", "الإعدادات الأساسية / القوائم")}</h1>
+        <h1 className="text-2xl font-bold">{t("Settings", "الإعدادات")}</h1>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
           <button type="button" className={buttonClass} onClick={() => void exportExcel()}>{t("Export Excel", "تصدير Excel")}</button>

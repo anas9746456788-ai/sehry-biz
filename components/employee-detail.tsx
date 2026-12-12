@@ -91,7 +91,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       { label: t("Reviewed on", "تاريخ المراجعة"), value: date(employee.approvedAt) },
       ...(employee.rejectionReason ? [{ label: t("Rejection reason", "سبب الرفض"), value: employee.rejectionReason }] : []),
     ] },
-    { title: t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر"), rows: [
+    { title: t("Home Address", "العنوان المنزلي"), rows: [
       ...(passportAddress.legacy ? [{ label: t("Existing address", "العنوان السابق"), value: passportAddress.legacy }] : []),
       ...addressFields.map((field) => ({ label: t(field.en, field.ar), value: display(passportAddress[field.key]) })),
       { label: t("PIN / Postal / Zip Code", "الرمز البريدي"), value: display(employee.passportZipCode) },
@@ -185,9 +185,9 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       </article>
       {sections.map((section) => <article key={section.title} className="mb-4 rounded-xl border border-border bg-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{section.title}</h2>
-          {section.title === t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر") && <button type="button" className={buttonClass} onClick={() => void copyAddress()}>{t("Copy Full Address", "نسخ العنوان الكامل")}</button>}
+          {section.title === t("Home Address", "العنوان المنزلي") && <button type="button" className={buttonClass} onClick={() => void copyAddress()}>{t("Copy Full Address", "نسخ العنوان الكامل")}</button>}
         </div>
-        {section.title === t("Home Country / Passport Address", "عنوان الوطن / عنوان جواز السفر") && copyStatus && <p role={copyStatus === "error" ? "alert" : "status"} className="mb-2 text-sm">{copyStatus === "copied" ? t("Address copied.", "تم نسخ العنوان.") : t("Could not copy address.", "تعذر نسخ العنوان.")}</p>}
+        {section.title === t("Home Address", "العنوان المنزلي") && copyStatus && <p role={copyStatus === "error" ? "alert" : "status"} className="mb-2 text-sm">{copyStatus === "copied" ? t("Address copied.", "تم نسخ العنوان.") : t("Could not copy address.", "تعذر نسخ العنوان.")}</p>}
         {renderRows(section.rows)}</article>)}
       <article className="mb-4 rounded-xl border border-border bg-surface p-5"><h2 className="mb-3 text-lg font-bold">{t("Documents", "الوثائق")}</h2>
         <div className="grid gap-4 sm:grid-cols-3">{documents.map((doc) => <div key={doc.label}>

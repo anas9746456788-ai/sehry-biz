@@ -1,4 +1,4 @@
-import { ApiError, assertSameOrigin } from "@/lib/api";
+import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -32,4 +32,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (url) { try { await removeImage(url); } catch (cleanupError) { console.error("Could not remove failed vehicle upload:", cleanupError); } }
     return vehicleError(error);
   }
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+    try {
+      assertSameOrigin(request);
+      const user = await requireAdmin(), id = transferId((await context.params).id), body = await readJson(request);
+      if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
+      const field = (body as Record<string, unknown>).field;
+      if (typeof field !== "string" || !fields.some((item) => item === field)) throw new ApiError(400, "INVALID_INPUT");
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${id} FOR UPDATE`;
+        const old = await tx.vehicle.findUnique({ where: { id }, select: vehicleSelect });
+        if (!old) throw new ApiError(404, "NOT_FOUND");
+        const vehicle = await tx.vehicle.update({ where: { id }, data: { [field]: null }, select: vehicleSelect });
+        await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "vehicles", recordId: id, action: "VEHICLE_DOC_REMOVED",
+          oldValuesJson: { [field]: old[field as typeof fields[number]] }, newValuesJson: { [field]: null } } });
+        return vehicle;
+      });
+      return jsonResponse(vehicleResult(result));
+    } catch (error) { return vehicleError(error); }
 }

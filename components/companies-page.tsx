@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useLanguage } from "@/components/app-shell";
+import { digitsOnly, pasteDigits } from "@/lib/input-format";
 import {
   buttonClass, companyErrorMessage, companyFields, companyForm, exportCompanies,
   inputClass, responseError,
@@ -123,8 +124,9 @@ export function CompaniesPage() {
             <input className={inputClass} required={field.required} maxLength={field.max}
               pattern={field.key === "vatTrn" ? "[0-9]{15}" : undefined}
               inputMode={field.key === "vatTrn" ? "numeric" : undefined}
+              onPaste={field.key === "vatTrn" ? (event) => pasteDigits(event, 15, (value) => setForm({ ...form, [field.key]: value })) : undefined}
               dir={field.key === "nameAr" || field.key === "nationalAddressAr" ? "rtl" : undefined}
-              value={form[field.key]} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} />
+              value={form[field.key]} onChange={(event) => setForm({ ...form, [field.key]: field.key === "vatTrn" ? digitsOnly(event.target.value, 15) : event.target.value })} />
           </label>)}
           <label className="text-sm font-medium">{ar ? "الحالة" : "Status"}
             <select className={inputClass} value={form.status}

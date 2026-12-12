@@ -156,7 +156,7 @@ export function AdminDashboard() {
             <Link href="/companies" className={buttonClass}>{t("Companies", "الشركات")}</Link>
             <Link href="/shops" className={buttonClass}>{t("Shops", "الفروع")}</Link>
             <Link href="/users" className={buttonClass}>{t("Users", "المستخدمون")}</Link>
-            <Link href="/settings/lookups" className={buttonClass}>{t("Master Lookups", "القوائم الأساسية")}</Link>
+            <Link href="/settings/lookups" className={buttonClass}>{t("Settings", "الإعدادات")}</Link>
           </div>
         </article>
       </div>

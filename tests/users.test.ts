@@ -33,3 +33,11 @@ test("password validation rejects short passwords and bcrypt's truncated inputs"
   assert.throws(() => parseUserInput({ ...user, password: "" }, true));
   assert.equal(parseUserInput({ ...user, password: "" }, false).password, undefined);
 });
+
+test("new users are active by default while explicit status remains supported", () => {
+  const withoutStatus: Record<string, unknown> = { ...user };
+  delete withoutStatus.isActive;
+  assert.equal(parseUserInput(withoutStatus, true).isActive, true);
+  assert.equal(parseUserInput({ ...user, isActive: false }, true).isActive, false);
+  assert.throws(() => parseUserInput(withoutStatus, false));
+});

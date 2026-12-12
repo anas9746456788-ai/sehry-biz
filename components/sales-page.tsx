@@ -122,11 +122,11 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
           <option value="">{t("Select shop", "اختر الفرع")}</option>{shops.filter((shop) => shop.status === "ACTIVE").map((shop) =>
             <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
         <label>{t("Sale date", "تاريخ المبيعات")}<input className={inputClass} type="date" required value={saleDate} onChange={(e) => { setRatesLoading(!!e.target.value && !!shopId); setSaleDate(e.target.value); }} /></label>
-        <label>{t("Cash (SAR)", "النقد (ر.س)")}<input className={inputClass} type="number" min="0" step="0.01" required value={cash} onChange={(e) => setCash(e.target.value)} /></label>
+        <label>{t("Cash (SAR)", "النقد (ر.س)")}<input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={cash} onChange={(e) => setCash(e.target.value)} /></label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{cardTypes.map((type) =>
         <label key={type} className="rounded border border-border p-3 font-semibold">{type}
-          <input className={inputClass} type="number" min="0" step="0.01" required value={cards[type]} onChange={(e) => setCards({ ...cards, [type]: e.target.value })} /></label>)}</div>
+          <input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={cards[type]} onChange={(e) => setCards({ ...cards, [type]: e.target.value })} /></label>)}</div>
     </fieldset>
     <label className="block">{t("Z-report", "تقرير الإقفال")}
       <input className={inputClass} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>

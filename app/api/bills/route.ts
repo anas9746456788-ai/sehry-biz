@@ -1,0 +1,53 @@
+import { Prisma } from "@prisma/client";
+import { connection } from "next/server";
+import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
+import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertBillSupplier, auditBill, billData, billError, billSelect, managerBill, parseBill } from "@/lib/bills";
+import { prisma } from "@/lib/prisma";
+import { assertSalesShop, salesDate, salesId } from "@/lib/sales";
+import { jsonResponse } from "@/lib/serialize";
+
+export async function GET(request: Request) {
+  await connection();
+  try {
+    const user = await requireAuth(), q = new URL(request.url).searchParams;
+    const manager = user.role === "SHOP_MANAGER", ids = manager ? await getAuthorizedShopIds(BigInt(user.id)) : null;
+    const scope = q.get("scope") || "all", status = q.get("status") || "", payment = q.get("paymentMethod") || "", search = (q.get("search") || "").trim();
+    if (!["all", "slot1", "slot2"].includes(scope) || !["", "OPEN", "LOCKED", "PAID", "UNPAID"].includes(status) ||
+        !["", "CASH", "CARD", "TRANSFER", "CREDIT"].includes(payment) || search.length > 200) throw new ApiError(400, "INVALID_FILTER");
+    const shop = q.get("shopId"), supplier = q.get("supplierId"), from = q.get("from"), to = q.get("to");
+    const shopId = shop ? salesId(shop) : null, supplierId = supplier ? salesId(supplier) : null;
+    if (manager && shopId && !ids?.includes(shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    const begin = from ? salesDate(from) : undefined, end = to ? salesDate(to) : undefined;
+    if (begin && end && begin > end) throw new ApiError(400, "INVALID_DATE");
+    const where: Prisma.PurchaseBillWhereInput = {
+      ...(manager ? { shopId: { in: ids! }, shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}),
+      ...(shopId ? { AND: { shopId } } : {}), ...(supplierId ? { supplierId } : {}),
+      ...(scope !== "all" ? { company: { companySlot: scope === "slot1" ? 1 : 2 } } : {}),
+      ...(status === "OPEN" || status === "LOCKED" ? { isLocked: status === "LOCKED" } : status ? { paymentStatus: status } : {}),
+      ...(payment ? { paymentMethod: payment } : {}),
+      ...(begin || end ? { billDate: { ...(begin ? { gte: begin } : {}), ...(end ? { lte: end } : {}) } } : {}),
+      ...(search ? { OR: [{ billNumber: { contains: search, mode: "insensitive" } }, { supplier: { nameEn: { contains: search, mode: "insensitive" } } }, { supplier: { nameAr: { contains: search, mode: "insensitive" } } }] } : {}),
+    };
+    const rows = await prisma.purchaseBill.findMany({ where, select: billSelect, orderBy: [{ billDate: "desc" }, { id: "desc" }] });
+    const summary = manager ? null : rows.reduce((a, b) => ({ count: a.count + 1, net: a.net.plus(b.amountExclTax), tax: a.tax.plus(b.taxAmount), gross: a.gross.plus(b.totalAmount) }),
+      { count: 0, net: new Prisma.Decimal(0), tax: new Prisma.Decimal(0), gross: new Prisma.Decimal(0) });
+    return jsonResponse({ rows: manager ? rows.map(managerBill) : rows, summary }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) { return billError(error); }
+}
+export async function POST(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const user = await requireAuth(), input = parseBill(await readJson(request)), manager = user.role === "SHOP_MANAGER";
+    if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    const bill = await prisma.$transaction(async (tx) => {
+      const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
+      if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
+      await assertBillSupplier(tx, input);
+      const result = await tx.purchaseBill.create({ data: { ...billData(input), companyId: shop.companyId, createdBy: BigInt(user.id) }, select: billSelect });
+      await auditBill(tx, BigInt(user.id), "BILL_CREATED", result);
+      return result;
+    });
+    return jsonResponse(manager ? managerBill(bill) : bill, { status: 201 });
+  } catch (error) { return billError(error); }
+}

@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { ApiError, apiError } from "@/lib/api";
 import { parseId } from "@/lib/auth";
+import { isOptionalDigits, isSaudiMobile } from "@/lib/input-format";
+import { parsePassportAddress } from "@/lib/passport-address";
 
 export const employmentStatuses = ["ACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED", "INACTIVE"] as const;
 export const employeeSelect = {
@@ -73,18 +75,28 @@ export function parseEmployeeInput(body: unknown) {
   if (typeof data.isExternal !== "boolean") throw new ApiError(400, "INVALID_INPUT");
   const shopId = id("shopId", true), nationalityId = id("nationalityId", true), jobPositionId = id("jobPositionId", true);
   if (!shopId || !nationalityId || !jobPositionId) throw new ApiError(400, "INVALID_REFERENCE");
+  const phone = text("phone", 25, true)!;
+  const nationalIdNo = text("nationalIdNo", 20);
+  const extEmployerPhone = data.isExternal ? text("extEmployerPhone", 30, true) : null;
+  const careOfPhone = data.isExternal ? text("careOfPhone", 30) : null;
+  const passportAddress = text("passportAddress", 5000), passportZipCode = text("passportZipCode", 20);
+  if (!isSaudiMobile(phone) || (extEmployerPhone && !isSaudiMobile(extEmployerPhone)) ||
+      (careOfPhone && !isSaudiMobile(careOfPhone))) throw new ApiError(400, "INVALID_PHONE");
+  if (nationalIdNo && !isSaudiMobile(nationalIdNo)) throw new ApiError(400, "INVALID_IQAMA");
+  const emergencyPhone = parsePassportAddress(passportAddress).emergencyPhone;
+  if (!isOptionalDigits(emergencyPhone || null, 15) || !isOptionalDigits(passportZipCode, 20)) throw new ApiError(400, "INVALID_DIGITS");
   return {
     shopId, nationalityId, jobPositionId, departmentId: id("departmentId"), bankId: id("bankId"),
     nameEn: text("nameEn", 200, true)!, nameAr: text("nameAr", 200, true)!,
-    email: text("email", 150), phoneCode: text("phoneCode", 10, true)!, phone: text("phone", 25, true)!,
-    passportAddress: text("passportAddress", 5000), passportZipCode: text("passportZipCode", 20),
-    nationalIdNo: text("nationalIdNo", 20), saudiIdExp: date("saudiIdExp"), baladiyaExp: date("baladiyaExp"),
+    email: text("email", 150), phoneCode: text("phoneCode", 10, true)!, phone,
+    passportAddress, passportZipCode,
+    nationalIdNo, saudiIdExp: date("saudiIdExp"), baladiyaExp: date("baladiyaExp"),
     passportNo: text("passportNo", 30), passportExp: date("passportExp"), bankIban: iban,
     paymentMethod: text("paymentMethod", 20, true)!, contractType: text("contractType", 20, true)!,
     isExternal: data.isExternal,
     extEmployerName: data.isExternal ? text("extEmployerName", 200, true) : null,
-    extEmployerPhone: data.isExternal ? text("extEmployerPhone", 30, true) : null,
-    careOfDetails: text("careOfDetails", 250), careOfPhone: text("careOfPhone", 30),
+    extEmployerPhone,
+    careOfDetails: data.isExternal ? text("careOfDetails", 250) : null, careOfPhone,
   };
 }
 
@@ -104,6 +116,10 @@ export async function assertEmployeeShop(tx: Prisma.TransactionClient, shopId: b
 
 export async function nextEmployeeCode(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`LOCK TABLE "employees" IN SHARE ROW EXCLUSIVE MODE`;
+  return previewEmployeeCode(tx);
+}
+
+export async function previewEmployeeCode(tx: Prisma.TransactionClient) {
   const rows = await tx.$queryRaw<{ max_code: string }[]>`
     SELECT COALESCE(MAX(SUBSTRING("emp_code" FROM 5)::bigint), 0)::text AS max_code
     FROM "employees" WHERE "emp_code" ~ '^EMP-[0-9]{4,16}$'

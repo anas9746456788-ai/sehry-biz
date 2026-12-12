@@ -61,6 +61,9 @@ export async function validateVehicleReferences(tx: Prisma.TransactionClient, in
 }
 export async function nextVehicleCode(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`LOCK TABLE "vehicles" IN SHARE ROW EXCLUSIVE MODE`;
+  return previewVehicleCode(tx);
+}
+export async function previewVehicleCode(tx: Prisma.TransactionClient) {
   const rows = await tx.$queryRaw<{ max_code: string }[]>`SELECT COALESCE(MAX(SUBSTRING("vehicle_code" FROM 5)::bigint), 0)::text AS max_code
     FROM "vehicles" WHERE "vehicle_code" ~ '^VEH-[0-9]{4,16}$'`;
   const next = BigInt(rows[0].max_code) + BigInt(1);

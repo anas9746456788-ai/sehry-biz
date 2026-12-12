@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth";
 import type { ManagerShop } from "@/lib/dashboard-types";
-import { AlertBell, useAdminAlerts } from "@/components/alert-bell";
+import { AlertBell, AlertIndicator, useAdminAlerts } from "@/components/alert-bell";
 
 export type AppLanguage = "en" | "ar";
 type AppTheme = "light" | "dark";
@@ -28,10 +28,12 @@ const navigation = [
   { href: "/companies", en: "Companies", ar: "الشركات", icon: "M4 21V4h10v17 M14 9h6v12 M2 21h20 M7 7h1 M10 7h1 M7 11h1 M10 11h1 M7 15h1 M10 15h1 M17 12h1 M17 16h1" },
   { href: "/shops", en: "Shops", ar: "الفروع", icon: "M3 10h18l-2-6H5z M5 10v10h14V10 M9 20v-6h6v6" },
   { href: "/sales", en: "Daily Sales", ar: "المبيعات اليومية", icon: "M4 4h16v16H4z M7 8h10 M7 12h3 M14 12h3 M7 16h3 M14 16h3" },
+  { href: "/suppliers", en: "Suppliers", ar: "الموردون", icon: "M3 5h11v11H3z M14 9h4l3 3v4h-7z M6 16a2 2 0 1 0 4 0 M16 16a2 2 0 1 0 4 0" },
+  { href: "/bills", en: "Purchase Bills", ar: "فواتير المشتريات", icon: "M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8 M8 12h8 M8 16h5" },
   { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
   { href: "/employees/transfers", en: "Transfers", ar: "سجل النقل والحالة", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
   { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },
-  { href: "/settings/lookups", en: "Master Settings / Lookups", ar: "الإعدادات الأساسية / القوائم", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },
+  { href: "/settings/lookups", en: "Settings", ar: "الإعدادات", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },
 ] as const;
 
 export function useLanguage(): LanguageContextValue {
@@ -315,6 +317,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   return <Link key={item.href} href={item.href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
                     className={`relative flex min-h-11 items-center gap-3 rounded border-s-2 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-gold ${active ? "border-brand-gold bg-brand-navy-hover text-brand-gold-highlight" : "border-transparent text-white hover:bg-brand-navy-hover"}`}>
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0"><path d={item.icon} /></svg>
+                    {item.href === "/alerts" && alertCount > 0 && <AlertIndicator className="absolute start-7 top-1" />}
                     <span className={`whitespace-nowrap ${sidebarExpanded ? "" : "lg:hidden"}`}>{label}</span>
                     {item.href === "/alerts" && alertCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{alertCount}</span>}
                   </Link>;

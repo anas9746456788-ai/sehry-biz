@@ -62,6 +62,8 @@ test("transfers and vehicles enforce scope, auditing and document protection", {
       nationalIdNo: `T${suffix}`, saudiIdExp: new Date("2100-01-01") } }); employeeIds.push(employee.id);
     assert.equal((await request("/api/vehicles", "GET", manager.cookie)).status, 403);
     assert.equal((await request("/api/vehicles", "POST", manager.cookie, {})).status, 403);
+    assert.equal((await request("/api/vehicles/preview-code", "GET", manager.cookie)).status, 403);
+    assert.equal((await request("/api/vehicles/preview-code", "GET", admin.cookie)).status, 200);
     const destinations = await request(`/api/employees/${employee.id}/transfer-destinations`, "GET", manager.cookie);
     assert.equal(destinations.status, 200);
     const choices: { id: string }[] = await destinations.json();
@@ -92,7 +94,7 @@ test("transfers and vehicles enforce scope, auditing and document protection", {
     assert.equal(await prisma.auditLog.count({ where: { tableName: "employees", recordId: employee.id, action: "EMPLOYEE_TRANSFER", userId: manager.user.id } }), 1);
     const make = async (plate: string) => request("/api/vehicles", "POST", admin.cookie, {
       companyId: String(c1.id), shopId: String(shopIds[0]), driverEmpId: "", numberPlateEn: plate, numberPlateAr: plate,
-      status: "ACTIVE", istimaraExp: "", tameenExp: "", fahasExp: "", operatingCardExp: "",
+      status: "ACTIVE", istimaraExp: "", tameenExp: "", fahasExp: "", operatingCardExp: "", vehicleCode: "VEH-999999",
     });
     const maxRows = await prisma.$queryRaw<{ max_code: string }[]>`SELECT COALESCE(MAX(SUBSTRING("vehicle_code" FROM 5)::bigint), 0)::text AS max_code FROM vehicles WHERE vehicle_code ~ '^VEH-[0-9]{4,16}$'`;
     const invalidDriver = await request("/api/vehicles", "POST", admin.cookie, { companyId: String(c1.id), shopId: String(shopIds[0]),
@@ -104,10 +106,11 @@ test("transfers and vehicles enforce scope, auditing and document protection", {
     vehicles.forEach((v) => vehicleIds.push(BigInt(v.id)));
     const start = BigInt(maxRows[0].max_code);
     assert.deepEqual(vehicles.map((v) => v.vehicleCode).sort(), [BigInt(1), BigInt(2)].map((n) => `VEH-${String(start + n).padStart(4, "0")}`).sort());
+    assert.ok(vehicles.every((v) => v.vehicleCode !== "VEH-999999"));
     assert.equal((await request(`/api/vehicles/${vehicles[0].id}`, "GET", manager.cookie)).status, 403);
     await prisma.employee.update({ where: { id: employee.id }, data: { employmentStatus: "ACTIVE" } });
-    const assign = await request(`/api/vehicles/${vehicles[0].id}`, "PATCH", admin.cookie, { driverEmpId: String(employee.id) });
-    assert.equal(assign.status, 200); assert.equal((await assign.json()).driverIqamaWarning, "VALID");
+    const assign = await request(`/api/vehicles/${vehicles[0].id}`, "PATCH", admin.cookie, { driverEmpId: String(employee.id), vehicleCode: "VEH-999999" });
+    assert.equal(assign.status, 200); const assigned = await assign.json(); assert.equal(assigned.driverIqamaWarning, "VALID"); assert.equal(assigned.vehicleCode, vehicles[0].vehicleCode);
     await prisma.employee.update({ where: { id: employee.id }, data: { saudiIdExp: new Date("2000-01-01") } });
     assert.equal((await (await request(`/api/vehicles/${vehicles[0].id}`, "GET", admin.cookie)).json()).driverIqamaWarning, "EXPIRED");
     for (const [field, type, content] of [
@@ -122,6 +125,10 @@ test("transfers and vehicles enforce scope, auditing and document protection", {
       assert.equal(read.headers.get("content-type"), type === "application/pdf" ? "application/pdf" : "image/webp");
     }
     assert.equal(await prisma.auditLog.count({ where: { tableName: "vehicles", recordId: { in: vehicleIds }, userId: admin.user.id } }), 5);
+    assert.equal((await request(`/api/vehicles/${vehicles[0].id}/docs`, "DELETE", manager.cookie, { field: "istimaraDocUrl" })).status, 403);
+    const deletion = await request(`/api/vehicles/${vehicles[0].id}/docs`, "DELETE", admin.cookie, { field: "istimaraDocUrl" });
+    assert.equal(deletion.status, 200); assert.equal((await deletion.json()).istimaraDocUrl, null);
+    assert.equal((await request(images[0], "GET", admin.cookie)).status, 404);
   } finally {
     if (userIds.length) await prisma.auditLog.deleteMany({ where: { userId: { in: userIds }, OR: [{ tableName: "employees", recordId: { in: employeeIds } }, { tableName: "vehicles", recordId: { in: vehicleIds } }] } });
     if (vehicleIds.length) await prisma.vehicle.deleteMany({ where: { id: { in: vehicleIds } } });

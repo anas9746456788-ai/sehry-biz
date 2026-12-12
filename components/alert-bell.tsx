@@ -8,6 +8,13 @@ import type { JsonSafe } from "@/lib/serialize";
 
 type Alerts = JsonSafe<Awaited<ReturnType<typeof getAlerts>>>;
 
+export function AlertIndicator({ className = "" }: { className?: string }) {
+  return <span aria-hidden="true" className={`pointer-events-none inline-flex size-2.5 ${className}`}>
+    <span className="absolute inline-flex size-2.5 animate-ping rounded-full bg-status-danger opacity-75 motion-reduce:animate-none" />
+    <span className="relative inline-flex size-2.5 rounded-full bg-status-danger shadow-[0_0_6px_var(--status-danger)]" />
+  </span>;
+}
+
 export function useAdminAlerts(enabled: boolean, pathname: string) {
   const [data, setData] = useState<Alerts | null>(null);
   const [error, setError] = useState(false);
@@ -36,7 +43,6 @@ export function useAdminAlerts(enabled: boolean, pathname: string) {
 export function AlertBell({ data, error, ar }: { data: Alerts | null; error: boolean; ar: boolean }) {
   const [open, setOpen] = useState(false);
   const count = data ? data.summary.EXPIRED + data.summary.URGENT + data.summary.UPCOMING : 0;
-  const critical = data ? data.summary.EXPIRED + data.summary.URGENT > 0 : false;
   return <div className="relative">
     <button type="button" aria-label={ar ? "تنبيهات انتهاء الوثائق" : "Expiry notifications"}
       aria-expanded={open} aria-controls="expiry-notifications" onClick={() => setOpen(!open)}
@@ -44,7 +50,8 @@ export function AlertBell({ data, error, ar }: { data: Alerts | null; error: boo
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
         <path strokeLinecap="round" strokeLinejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0" />
       </svg>
-      {count > 0 && <span className={`alert-count-badge absolute -end-2 -top-2 min-w-5 rounded-full bg-status-danger px-1 text-center text-xs font-bold text-white ${critical ? "animate-pulse" : ""}`}>{count}</span>}
+      {count > 0 && <><span className="alert-count-badge absolute -end-2 -top-2 min-w-5 rounded-full bg-status-danger px-1 text-center text-xs font-bold text-white">{count}</span>
+        <AlertIndicator className="absolute -start-1 -top-1" /></>}
       {error && <span className="absolute -end-1 -top-1 size-2 rounded-full bg-status-warning" />}
     </button>
     {open && <div id="expiry-notifications" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}

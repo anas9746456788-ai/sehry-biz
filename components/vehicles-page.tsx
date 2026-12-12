@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
+import { DocumentCard } from "@/components/document-card";
+import { LockedId } from "@/components/locked-id";
 import type { Company } from "@/components/company-shared";
 import type { Employee } from "@/components/employee-shared";
 import { PrintLayout } from "@/components/print-layout";
@@ -31,7 +33,9 @@ export function VehiclesPage() {
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<Form | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [uploads, setUploads] = useState<Uploads>({});
+  const [removed, setRemoved] = useState<Partial<Record<VehicleDocField, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -49,12 +53,20 @@ export function VehiclesPage() {
     (!shop || v.shopId === shop) && (!status || v.status === status) &&
     [v.vehicleCode, v.numberPlateEn, v.numberPlateAr].some((value) => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))),
   [vehicles, scope, shop, status, search]);
-  function edit(vehicle?: Vehicle) {
-    setError(""); setUploads({}); setEditing(vehicle?.id ?? null);
+  async function edit(vehicle?: Vehicle) {
+    setError(""); setUploads({}); setRemoved({}); setEditing(vehicle?.id ?? null);
+    setCode(vehicle?.vehicleCode ?? "");
     setForm(vehicle ? { companyId: vehicle.companyId, shopId: vehicle.shopId ?? "", driverEmpId: vehicle.driverEmpId ?? "",
       numberPlateEn: vehicle.numberPlateEn, numberPlateAr: vehicle.numberPlateAr, status: vehicle.status,
       istimaraExp: vehicle.istimaraExp?.slice(0, 10) ?? "", tameenExp: vehicle.tameenExp?.slice(0, 10) ?? "",
       fahasExp: vehicle.fahasExp?.slice(0, 10) ?? "", operatingCardExp: vehicle.operatingCardExp?.slice(0, 10) ?? "" } : empty);
+    if (!vehicle) {
+      try {
+        const response = await fetch("/api/vehicles/preview-code", { cache: "no-store" });
+        if (!response.ok) throw new Error(await responseError(response));
+        const result: { code: string } = await response.json(); setCode(result.code);
+      } catch (cause) { console.error("Could not load vehicle code:", cause); setError("LOAD_FAILED"); }
+    }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,7 +79,16 @@ export function VehiclesPage() {
       });
       if (!response.ok) throw new Error(await responseError(response));
       let vehicle: Vehicle = await response.json(); saved = true; setEditing(vehicle.id);
+      setCode(vehicle.vehicleCode);
       setVehicles((current) => [vehicle, ...current.filter((item) => item.id !== vehicle.id)]);
+      for (const [field, shouldRemove] of Object.entries(removed)) {
+        if (!shouldRemove) continue;
+        const response = await fetch(`/api/vehicles/${vehicle.id}/docs`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field }) });
+        if (!response.ok) throw new Error(await responseError(response));
+        vehicle = await response.json();
+        setVehicles((current) => [vehicle, ...current.filter((item) => item.id !== vehicle.id)]);
+        setRemoved((current) => ({ ...current, [field]: false }));
+      }
       for (const [field, file] of Object.entries(uploads)) {
         if (!file) continue;
         const body = new FormData(); body.append("field", field); body.append("file", file);
@@ -75,6 +96,7 @@ export function VehiclesPage() {
         if (!upload.ok) throw new Error(await responseError(upload));
         vehicle = await upload.json();
         setVehicles((current) => [vehicle, ...current.filter((item) => item.id !== vehicle.id)]);
+        setUploads((current) => ({ ...current, [field]: undefined }));
       }
       setForm(null); setUploads({}); setEditing(null);
     } catch (cause) {
@@ -101,29 +123,35 @@ export function VehiclesPage() {
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{t("Vehicles", "المركبات")}</h1>
       <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={!loaded} onClick={() => { try { exportToPdf(); } catch (cause) { console.error(cause); setError("EXPORT_FAILED"); } }}>{t("Print A4", "طباعة A4")}</button>
         <button type="button" className={buttonClass} disabled={!loaded} onClick={() => { void exportToXlsx({ columns, rows: report, sheetName: "Vehicles", fileName: "vehicles" }).catch((cause) => { console.error(cause); setError("EXPORT_FAILED"); }); }}>{t("Export Excel", "تصدير Excel")}</button>
-        <button type="button" className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={!loaded} onClick={() => edit()}>{t("Add vehicle", "إضافة مركبة")}</button></div></div>
+        <button type="button" className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={!loaded} onClick={() => void edit()}>{t("Add vehicle", "إضافة مركبة")}</button></div></div>
     {error && <p role="alert" className="mb-4 text-status-danger">{errorMessage}</p>}
     {form && <form onSubmit={submit} className="mb-5 space-y-4 rounded-xl border border-border bg-surface p-5">
       <h2 className="font-bold">{editing ? t("Edit vehicle", "تعديل المركبة") : t("New vehicle", "مركبة جديدة")}</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
+        <LockedId label={t("Vehicle ID", "معرّف المركبة")} code={code} />
         <label>{t("VAT company", "الشركة الضريبية")}<select required className={inputClass} value={form.companyId} onChange={(e) => setForm({ ...form, companyId: e.target.value, shopId: "" })}>
           <option value="">{t("Select", "اختر")}</option>{companies.map((c) => <option key={c.id} value={c.id}>VAT {c.companySlot} — {ar ? c.nameAr : c.nameEn}</option>)}</select></label>
         <label>{t("Shop", "الفرع")}<select className={inputClass} value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>
           <option value="">{t("None", "بدون")}</option>{shops.filter((s) => s.companyId === form.companyId).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
-        <label>{t("English plate", "اللوحة بالإنجليزية")}<input required maxLength={40} className={inputClass} value={form.numberPlateEn} onChange={(e) => setForm({ ...form, numberPlateEn: e.target.value })} /></label>
-        <label>{t("Arabic plate", "اللوحة بالعربية")}<input required maxLength={40} className={inputClass} value={form.numberPlateAr} onChange={(e) => setForm({ ...form, numberPlateAr: e.target.value })} /></label>
         <label>{t("Status", "الحالة")}<select className={inputClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
           {["ACTIVE", "MAINTENANCE", "INACTIVE"].map((s) => <option key={s} value={s}>{statusText(s, ar)}</option>)}</select></label>
+        <label>{t("English plate", "اللوحة بالإنجليزية")}<input required maxLength={40} className={inputClass} value={form.numberPlateEn} onChange={(e) => setForm({ ...form, numberPlateEn: e.target.value })} /></label>
+        <label>{t("Arabic plate", "اللوحة بالعربية")}<input required maxLength={40} className={inputClass} value={form.numberPlateAr} onChange={(e) => setForm({ ...form, numberPlateAr: e.target.value })} /></label>
         <label>{t("Driver", "السائق")}<select className={inputClass} value={form.driverEmpId} onChange={(e) => setForm({ ...form, driverEmpId: e.target.value })}>
           <option value="">{t("None", "بدون")}</option>{employees.filter((e) => e.employmentStatus === "ACTIVE").map((e) => <option key={e.id} value={e.id}>{e.empCode} — {ar ? e.nameAr : e.nameEn}</option>)}</select></label>
+        <div className="text-sm font-medium">{t("Driver Iqama status", "حالة إقامة السائق")}<div className={`mt-2 rounded border p-2 ${driverStatus ? statusClass(driverStatus) : "border-border text-muted"}`}>{driverStatus ? statusText(driverStatus, ar) : "—"}</div></div>
       </div>
-      {driver && driverStatus && <p className={`rounded border p-3 ${statusClass(driverStatus)}`}>{t("Driver Iqama", "إقامة السائق")}: {driver.nationalIdNo ?? "—"} · {driver.saudiIdExp?.slice(0, 10) ?? "—"} · {statusText(driverStatus, ar)}</p>}
-      <div className="grid gap-4 sm:grid-cols-2">{vehicleDocuments.map((doc) => <div key={doc.field}>
-        <label>{t(`${doc.en} expiry`, `انتهاء ${doc.ar}`)}<input type="date" className={inputClass} value={form[doc.expiry]} onChange={(e) => setForm({ ...form, [doc.expiry]: e.target.value })} /></label>
-        <label>{t(`${doc.en} document`, `مستند ${doc.ar}`)}
-          <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className={inputClass} onChange={(e) => setUploads({ ...uploads, [doc.field]: e.target.files?.[0] })} /></label>
-      </div>)}</div>
-      <div className="flex gap-2"><button type="submit" className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={busy}>{t("Save", "حفظ")}</button>
+      <fieldset className="rounded-xl border border-border bg-background p-4"><legend className="font-semibold">{t("Documents and expiry dates", "الوثائق وتواريخ الانتهاء")}</legend>
+        <div className="grid items-center gap-4 sm:grid-cols-2">{vehicleDocuments.map((doc) => <div key={doc.field} className="contents">
+          <div className="rounded-lg border border-border bg-surface p-3 text-sm font-medium">{ar ? doc.ar : doc.en}</div>
+          <label>{t(`${doc.en} expiry date`, `تاريخ انتهاء ${doc.ar}`)}<input type="date" className={inputClass} value={form[doc.expiry]} onChange={(e) => setForm({ ...form, [doc.expiry]: e.target.value })} /></label>
+        </div>)}</div></fieldset>
+      <fieldset className="rounded-xl border border-border bg-background p-4"><legend className="font-semibold">{t("Images / Documents", "الصور والوثائق")}</legend>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{vehicleDocuments.map((doc) => <DocumentCard key={doc.field} label={ar ? doc.ar : doc.en} allowPdf
+          file={uploads[doc.field]} url={removed[doc.field] ? null : vehicles.find((v) => v.id === editing)?.[doc.field]}
+          onChoose={(file) => { setUploads({ ...uploads, [doc.field]: file }); setRemoved({ ...removed, [doc.field]: false }); }}
+          onRemove={() => { setUploads({ ...uploads, [doc.field]: undefined }); setRemoved({ ...removed, [doc.field]: true }); }} />)}</div></fieldset>
+      <div className="flex gap-2"><button type="submit" className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={busy || !code}>{t("Save", "حفظ")}</button>
         <button type="button" className={buttonClass} disabled={busy} onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</button></div>
     </form>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-4">
@@ -138,7 +166,7 @@ export function VehiclesPage() {
         {Object.values(report[index]).map((value, i) => <td key={i} className="p-3">{i === 0 ? <Link className="underline" href={`/vehicles/${v.id}`}>{value}</Link>
           : i === 5 && value ? <span className={`rounded border px-2 py-1 ${statusClass(v.driverIqamaWarning ?? "MISSING")}`}>{value}</span> : value}</td>)}
         <td className="p-3">{vehicleDocuments.map((doc) => <span key={doc.field} className={`me-1 inline-block rounded border px-1 ${statusClass(expiryStatus(v[doc.expiry]))}`}>{ar ? doc.ar : doc.en}: {statusText(expiryStatus(v[doc.expiry]), ar)}</span>)}</td>
-        <td className="p-3"><button type="button" className={buttonClass} onClick={() => edit(v)}>{t("Edit", "تعديل")}</button></td>
+        <td className="p-3"><button type="button" className={buttonClass} onClick={() => void edit(v)}>{t("Edit", "تعديل")}</button></td>
       </tr>)}</tbody></table>
       {loaded && !filtered.length && <p className="p-4 text-muted">{t("No vehicles found.", "لا توجد مركبات.")}</p>}</div>
     <div className="print-only"><PrintLayout title={t("Vehicle directory", "دليل المركبات")} company={companyHeader}>

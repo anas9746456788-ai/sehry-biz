@@ -52,25 +52,34 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
       shops.push(shop.id);
     }
     await prisma.userShopAssignment.create({ data: { userId: manager.user.id, shopId: shops[0] } });
-    const address = { ...emptyPassportAddress(), house: "Flat 12", country: "India", emergencyPhone: "+911234" };
+    const address = { ...emptyPassportAddress(), house: "Flat 12", country: "India", emergencyPhone: "911234" };
     const payload = { shopId: String(shops[0]), nationalityId: String(nationality.id), jobPositionId: String(position.id),
       nameEn: "Test employee", nameAr: "موظف اختبار", phoneCode: "+966", phone: "0500000000",
       isExternal: false, extEmployerName: "Ignore", extEmployerPhone: "Ignore", careOfDetails: "Care",
-      paymentMethod: "WPS_BANK", contractType: "FIXED_TERM", nationalIdNo: suffix, passportAddress: serializePassportAddress(address), passportZipCode: "123456",
+      paymentMethod: "WPS_BANK", contractType: "FIXED_TERM", nationalIdNo: String(randomInt(1000000000, 2147483647)), passportAddress: serializePassportAddress(address), passportZipCode: "123456",
+      empCode: "EMP-999999",
       basicSalary: "999999", housingAllowance: "88", transportAllowance: "77", otherAllowances: "66", gosiApplicable: true, approvalStatus: "APPROVED" };
     assert.equal((await call("/employees", "GET", manager.cookie)).status, 307);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, shopId: String(shops[1]) })).status, 403);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, isExternal: true, extEmployerName: "", extEmployerPhone: "" })).status, 400);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, bankIban: "SA123" })).status, 400);
+    const preview = await call("/api/employees/preview-code", "GET", manager.cookie);
+    assert.equal(preview.status, 200); safe(await preview.json());
+    for (const invalid of [{ phone: "050123456" }, { phone: "05012345a7" }, { nationalIdNo: "123" },
+      { isExternal: true, extEmployerName: "Test", extEmployerPhone: "123" },
+      { passportAddress: serializePassportAddress({ ...address, emergencyPhone: "+911234" }) }]) {
+      assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, ...invalid })).status, 400);
+    }
     const created = await call("/api/employees", "POST", manager.cookie, payload);
     assert.equal(created.status, 201);
     const employee = await created.json();
     employees.push(BigInt(employee.id)); safe(employee);
+    assert.match(employee.empCode, /^EMP-\d{4,16}$/); assert.notEqual(employee.empCode, payload.empCode);
     assert.deepEqual(parsePassportAddress(employee.passportAddress), address);
     assert.equal(employee.passportZipCode, "123456");
     assert.equal(employee.approvalStatus, "PENDING_ADMIN_APPROVAL");
     assert.equal(employee.extEmployerName, null);
-    assert.equal(employee.careOfDetails, "Care");
+    assert.equal(employee.careOfDetails, null);
     const stored = await prisma.employee.findUniqueOrThrow({ where: { id: BigInt(employee.id) } });
     for (const value of [stored.basicSalary, stored.housingAllowance, stored.transportAllowance, stored.otherAllowances]) assert.equal(value.toString(), "0");
     assert.equal(stored.gosiApplicable, false);
@@ -94,8 +103,10 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal((await call(`/api/employees/${forbidden.id}/reject`, "POST", admin.cookie, { rejectionReason: "  " })).status, 400);
     assert.equal((await call(`/api/employees/${employee.id}/salary`, "PATCH", admin.cookie, salary)).status, 409);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { shopId: String(shops[1]) })).status, 403);
-    const patch = await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { careOfPhone: "123", basicSalary: "1", approvalStatus: "APPROVED" });
-    assert.equal(patch.status, 200); safe(await patch.json());
+    const patch = await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { careOfPhone: "123", empCode: "EMP-999999", basicSalary: "1", approvalStatus: "APPROVED" });
+    assert.equal(patch.status, 200); const patched = await patch.json(); safe(patched); assert.equal(patched.empCode, employee.empCode); assert.equal(patched.careOfPhone, null);
+    assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { phone: "123" })).status, 400);
+    assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { nationalIdNo: "123" })).status, 400);
     const raw = await sharp({ create: { width: 700, height: 900, channels: 3, background: "#819abc" } }).webp().toBuffer();
     const data = new FormData();
     data.append("employeeId", employee.id); data.append("field", "photoUrl");
@@ -107,6 +118,10 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal(image.status, 200);
     const metadata = await sharp(Buffer.from(await image.arrayBuffer())).metadata();
     assert.equal(metadata.width, 700); assert.equal(metadata.height, 900);
+    assert.equal((await call("/api/employees/upload-doc", "DELETE", manager.cookie, { employeeId: String(forbidden.id), field: "photoUrl" })).status, 403);
+    const deletion = await call("/api/employees/upload-doc", "DELETE", manager.cookie, { employeeId: employee.id, field: "photoUrl" });
+    assert.equal(deletion.status, 200); safe(await deletion.json());
+    assert.equal((await call(uploaded.photoUrl, "GET", manager.cookie)).status, 404);
     const approved = await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, salary);
     assert.equal(approved.status, 200);
     const adminDossier = await call(`/api/employees/${employee.id}`, "GET", admin.cookie);
@@ -148,6 +163,7 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     const retry = new FormData(); retry.append("employeeId", employee.id); retry.append("field", "photoUrl");
     retry.append("file", new Blob([new Uint8Array(raw)], { type: "image/webp" }), "photo.webp");
     assert.equal((await fetch(`${base}/api/employees/upload-doc`, { method: "POST", headers: { Cookie: manager.cookie }, body: retry })).status, 403);
+    assert.equal((await call("/api/employees/upload-doc", "DELETE", manager.cookie, { employeeId: employee.id, field: "photoUrl" })).status, 403);
     await prisma.userShopAssignment.deleteMany({ where: { userId: manager.user.id, shopId: shops[0] } });
     assert.equal((await call(uploaded.photoUrl, "GET", manager.cookie)).status, 404);
   } finally {

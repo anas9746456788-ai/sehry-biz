@@ -36,7 +36,7 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
       typeof data.fullName !== "string" || !data.fullName.trim() || data.fullName.trim().length > 150 ||
       (data.role !== "FULL_ACCESS_ADMIN" && data.role !== "SHOP_MANAGER") ||
       (data.preferredLang !== "en" && data.preferredLang !== "ar") ||
-      typeof data.isActive !== "boolean" || !Array.isArray(data.shopIds) ||
+      (typeof data.isActive !== "boolean" && !(creating && data.isActive === undefined)) || !Array.isArray(data.shopIds) ||
       (creating && typeof data.password !== "string") ||
       (data.password !== undefined && data.password !== "" &&
         (typeof data.password !== "string" || !validPassword(data.password)))) {
@@ -57,7 +57,7 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
     password: typeof data.password === "string" && data.password !== "" ? data.password : undefined,
     role: data.role,
     preferredLang: data.preferredLang,
-    isActive: data.isActive,
+    isActive: data.isActive !== false,
     shopIds: shopIds.filter((id): id is bigint => id !== null),
   };
 }

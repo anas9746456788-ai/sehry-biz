@@ -33,6 +33,10 @@ You are a Senior Full-Stack ERP Architect and Engineer building **Shehry_Biz**, 
 ## CLEAN BUSINESS UI — NO TECHNICAL CLUTTER
 - Steps 14–24 must use concise business labels. Do not display developer notes, implementation steps, upload sizes, image dimensions, formats, compression details, or storage paths; keep validation and image processing in the background.
 
+## 10-DIGIT SAUDI MOBILE & NUMERIC KEYPAD STANDARD
+- Saudi mobile and Iqama fields accept exactly 10 digits when provided; validate on both client and server. Strip non-digits as users type, use `type="tel"`, `inputMode="numeric"`, and `pattern="[0-9]*"`.
+- International home emergency phones accept up to 15 digits. Postal and VAT identifiers use numeric keypads; currency inputs use decimal keypads. Apply this standard to existing applicable fields and all remaining steps.
+
 ## REMAINING MICRO-STEPS ROADMAP (STEPS 3 TO 24)
 - **Step 3:** Create `lib/prisma.ts`, BigInt/Decimal JSON serializer, Bilingual (EN LTR / AR RTL) Layout Shell (`Shehry_Biz`), Reusable `PrintLayout` (Company Header, A4/Thermal CSS), and PDF/Excel export helpers.
 - **Step 4:** Authentication (Login/Logout, encrypted cookies/sessions), Strict RBAC Middleware, initial Admin seed user, and User Management CRUD + Shop Assignments.
