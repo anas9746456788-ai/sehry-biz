@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { ApiError, apiError } from "@/lib/api";
 import { parseId } from "@/lib/auth";
 
+export const employmentStatuses = ["ACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED", "INACTIVE"] as const;
 export const employeeSelect = {
   id: true, empCode: true, shopId: true, nameEn: true, nameAr: true, nationalityId: true,
   jobPositionId: true, departmentId: true, email: true, phoneCode: true, phone: true,

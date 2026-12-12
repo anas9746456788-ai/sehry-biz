@@ -11,6 +11,9 @@ import { employeeMessage, employeeStatus } from "@/components/employee-shared";
 import type { AdminDossier, EmployeeDossier } from "@/components/employee-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import { TransferDialog, TransferTable } from "@/components/transfer-shared";
+import type { Transfer } from "@/components/transfer-shared";
+import { useRouter } from "next/navigation";
 
 type Row = { label: string; value: string };
 type Section = { title: string; rows: Row[] };
@@ -38,6 +41,9 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
   const [includeSalary, setIncludeSalary] = useState(false);
   const [action, setAction] = useState<EmployeeAction | null>(null);
   const [zoom, setZoom] = useState<Document | null>(null);
+  const [transfer, setTransfer] = useState(false);
+  const [history, setHistory] = useState<Transfer[] | null>(null);
+  const router = useRouter();
   const load = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/employees/${encodeURIComponent(id)}`, { cache: "no-store", signal });
     if (!response.ok) throw new Error(await responseError(response));
@@ -50,6 +56,13 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/employees/${encodeURIComponent(id)}/transfers`, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => { if (!response.ok) throw new Error(await responseError(response)); return response.json() as Promise<Transfer[]>; })
+      .then(setHistory).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load transfer history:", cause); setError("SERVER_ERROR"); } });
+    return () => controller.abort();
+  }, [id]);
   const salary = admin && employee && "grossSalary" in employee ? employee : null;
   const display = (value: string | null | undefined) => value || "—";
   const date = (value: string | null | undefined) => value ? value.slice(0, 10) : "—";
@@ -128,10 +141,13 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
           .finally(() => setLoading(false));
       }} />}
     {zoom && <Lightbox document={zoom} onClose={() => setZoom(null)} />}
+    {transfer && employee && <TransferDialog employeeId={id} currentStatus={employee.employmentStatus} onClose={() => setTransfer(false)}
+      onDone={() => { setTransfer(false); if (admin) window.location.reload(); else router.push("/transfers"); }} />}
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t("Employee dossier", "ملف الموظف")}</h1>
       <div className="flex flex-wrap gap-2">
         <Link className={buttonClass} href={admin ? "/employees" : "/"}>{t("Back", "العودة")}</Link>
+        <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => setTransfer(true)}>{t("Transfer / Change status", "نقل / تغيير الحالة")}</button>
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={print}>{t("Print A4 / PDF", "طباعة A4 / PDF")}</button>
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button>
       </div>
@@ -170,6 +186,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
         <h2 className="text-lg font-bold">{t("Salary breakdown", "تفاصيل الراتب")}</h2>
         {employee.approvalStatus === "APPROVED" && <button type="button" className={buttonClass} onClick={() => setAction("salary")}>{t("Edit salary", "تعديل الراتب")}</button>}
       </div>{renderRows(salaryRows)}</article>}
+      {history && <article className="mb-4 rounded-xl border border-border bg-surface p-5"><h2 className="mb-3 text-lg font-bold">{t("Transfer & status history", "سجل النقل والحالة")}</h2><TransferTable rows={history} /></article>}
       <div className="print-only"><PrintLayout company={employee.shop.company} title={t("Employee full dossier", "ملف الموظف الكامل")}>
         {employee.photoUrl && <Image src={employee.photoUrl} width={105} height={135} unoptimized alt={t("Employee photo", "صورة الموظف")} className="mb-3 h-28 w-auto object-contain" />}
         {sections.map((section) => <section key={section.title} className="mb-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{section.title}</h2>{renderRows(section.rows)}</section>)}
@@ -180,6 +197,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
           </div>)}</div>
         </section>
         {includeSalary && salary && <section className="mt-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Salary breakdown", "تفاصيل الراتب")}</h2>{renderRows(salaryRows)}</section>}
+        {history && history.length > 0 && <section className="mt-4"><h2 className="mb-2 border-b border-brand-gold font-bold">{t("Transfer & status history", "سجل النقل والحالة")}</h2><TransferTable rows={history} /></section>}
       </PrintLayout></div>
     </>}
   </section>;

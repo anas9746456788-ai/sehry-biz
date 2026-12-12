@@ -9,6 +9,14 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
   try {
     const user = await requireAuth();
     const parts = (await context.params).path;
+    if (parts[0] === "vehicles") {
+      if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+      const url = `/api/uploads/${parts.join("/")}`;
+      const vehicle = await prisma.vehicle.findFirst({ where: { OR: [
+        { istimaraDocUrl: url }, { tameenDocUrl: url }, { fahasDocUrl: url }, { operatingCardDocUrl: url },
+      ] }, select: { id: true } });
+      if (!vehicle) throw new ApiError(404, "NOT_FOUND");
+    }
     if (parts[0] === "shops" && user.role !== "FULL_ACCESS_ADMIN") {
       const shop = await prisma.shop.findFirst({
         where: { photoUrl: `/api/uploads/${parts.join("/")}`, userAssignments: { some: { userId: BigInt(user.id) } } },
@@ -29,7 +37,7 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
     const image = await readImage(parts);
     return new Response(new Uint8Array(image), {
       headers: {
-        "Content-Type": "image/webp",
+        "Content-Type": parts[0] === "vehicles" && parts[1]?.endsWith(".pdf") ? "application/pdf" : "image/webp",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",

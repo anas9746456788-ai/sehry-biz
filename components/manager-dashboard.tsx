@@ -31,8 +31,9 @@ export function ManagerDashboard() {
     </p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {actions.map((action, index) => <button key={action.en} type="button" disabled={!selectedShop || loading || error}
-        aria-expanded={index === 3 ? undefined : selected === index} onClick={() => {
+        aria-expanded={index === 3 || index === 5 ? undefined : selected === index} onClick={() => {
           if (index === 3 && selectedShop) router.push(`/employees/new?shopId=${encodeURIComponent(selectedShop.id)}`);
+          else if (index === 5 && selectedShop) router.push("/transfers");
           else setSelected(selected === index ? null : index);
         }}
         className="min-h-28 rounded-xl border border-brand-gold bg-surface p-4 text-center text-base font-semibold text-foreground hover:bg-brand-gold hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-not-allowed disabled:opacity-50">

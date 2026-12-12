@@ -91,7 +91,7 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
       <label>{t("Approval", "الموافقة")}<select className={inputClass} value={approval} onChange={(e) => setApproval(e.target.value)}>
         <option value="">{t("All", "الكل")}</option><option value="PENDING_ADMIN_APPROVAL">{t("Pending", "قيد الانتظار")}</option><option value="APPROVED">{t("Approved", "معتمد")}</option><option value="REJECTED">{t("Rejected", "مرفوض")}</option></select></label>
       <label>{t("Employment status", "الحالة الوظيفية")}<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-        <option value="">{t("All", "الكل")}</option><option value="ACTIVE">{t("Active", "نشط")}</option><option value="INACTIVE">{t("Inactive", "غير نشط")}</option><option value="TERMINATED">{t("Terminated", "منتهية")}</option></select></label>
+        <option value="">{t("All", "الكل")}</option>{["ACTIVE", "INACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED"].map((item) => <option key={item} value={item}>{employeeStatus(item, ar)}</option>)}</select></label>
       <label>{t("Search", "بحث")}<input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
     </div>
     {!loaded && !error && <p>{t("Loading...", "جارٍ التحميل...")}</p>}

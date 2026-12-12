@@ -27,6 +27,7 @@ You are a Senior Full-Stack ERP Architect and Engineer building **Shehry_Biz**, 
 - **Brand palette:** Reuse the semantic CSS variables and Tailwind tokens in `app/globals.css`: Primary Navy `#0B1F3A` / elevated Navy `#132F54`; Accent Gold `#C89B3C` / dark-mode highlight `#E0B85C`.
 - **Light mode:** Canvas `#F6F8FB`, surface `#FFFFFF`, text `#0F172A`, border `#E2E8F0`. **Dark mode:** Canvas `#071222`, surface `#0F213B`, text `#F1F5F9`, border `#1E3557`.
 - Use semantic status tokens for high-contrast success (emerald), warning (amber/orange), and danger (red) states in both themes. Do not introduce hardcoded light-only colors in new UI; reuse the semantic tokens and support both themes.
+- Step 12 and all future steps must convey severity through visual styling and meaningful status labels, never literal color names in UI text.
 - Preserve the shared Light/Dark switcher and its persisted preference in future layout work. **Print protection:** All `PrintLayout` output must force a white `#FFFFFF` background, dark navy/black text (`#0B1F3A` / `#000000`), and subtle gold dividers regardless of screen theme.
 
 ## REMAINING MICRO-STEPS ROADMAP (STEPS 3 TO 24)

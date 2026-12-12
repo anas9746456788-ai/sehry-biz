@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -134,8 +135,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/"
               dir="ltr"
-              className="text-lg font-bold tracking-tight text-brand-gold-highlight"
+              className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-brand-gold-highlight"
             >
+              <Image src="/app-icon-192.png" alt="" width={36} height={36} className="rounded-lg" />
               Shehry_Biz
             </Link>
             {user?.role === "SHOP_MANAGER" && selectedShop && (
@@ -253,6 +255,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
                 <Link href="/employees" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "الموظفون" : "Employees"}
+                </Link>
+                <Link href="/employees/transfers" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "سجل النقل والحالة" : "Transfers"}
+                </Link>
+                <Link href="/vehicles" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
+                  {language === "ar" ? "المركبات" : "Vehicles"}
                 </Link>
                 <Link href="/settings/lookups" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
                   {language === "ar" ? "الإعدادات الأساسية / القوائم" : "Master Settings / Lookups"}

@@ -24,6 +24,7 @@ export function employeeStatus(value: string, ar: boolean): string {
     PENDING_ADMIN_APPROVAL: ["Pending admin approval", "بانتظار موافقة المسؤول"],
     APPROVED: ["Approved", "معتمد"], REJECTED: ["Rejected", "مرفوض"],
     ACTIVE: ["Active", "نشط"], INACTIVE: ["Inactive", "غير نشط"], TERMINATED: ["Terminated", "منتهية"],
+    ON_LEAVE: ["On leave", "في إجازة"], SUSPENDED: ["Suspended", "موقوف"], RESIGNED: ["Resigned", "مستقيل"],
   };
   return labels[value]?.[ar ? 1 : 0] ?? value.replaceAll("_", " ");
 }

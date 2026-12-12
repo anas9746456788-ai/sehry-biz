@@ -58,10 +58,10 @@ export function AdminDashboard() {
   const scopeName = scope === "all" ? t("All / Consolidated", "الكل / موحد")
     : `${t("VAT ID", "الرقم الضريبي")} ${scope === "slot1" ? 1 : 2}${selectedCompany ? ` — ${ar ? selectedCompany.nameAr : selectedCompany.nameEn}` : ` — ${t("Not configured", "غير مُعد")}`}`;
   const expiryItems = data ? [
-    { key: "red", label: t("Red · Expired", "أحمر · منتهي"), count: data.expiry.red, color: "text-status-danger border-status-danger" },
-    { key: "orange", label: t("Orange · 0–3 days", "برتقالي · ٠–٣ أيام"), count: data.expiry.orange, color: "text-status-expiry-orange border-status-expiry-orange" },
-    { key: "yellow", label: t("Yellow · 4–15 days", "أصفر · ٤–١٥ يومًا"), count: data.expiry.yellow, color: "text-status-expiry-yellow border-status-expiry-yellow" },
-    { key: "green", label: t("Green · Over 15 days", "أخضر · أكثر من ١٥ يومًا"), count: data.expiry.green, color: "text-status-success border-status-success" },
+    { key: "red", label: t("Expired", "منتهي"), count: data.expiry.red, color: "text-status-danger border-status-danger" },
+    { key: "orange", label: t("0–3 days", "٠–٣ أيام"), count: data.expiry.orange, color: "text-status-expiry-orange border-status-expiry-orange" },
+    { key: "yellow", label: t("4–15 days", "٤–١٥ يومًا"), count: data.expiry.yellow, color: "text-status-expiry-yellow border-status-expiry-yellow" },
+    { key: "green", label: t("Valid (>15 days)", "ساري (أكثر من ١٥ يومًا)"), count: data.expiry.green, color: "text-status-success border-status-success" },
   ] : [];
   const metrics = data ? [
     { label: t("Active shops", "الفروع النشطة"), value: String(data.counts.activeShops), detail: `${t("Total shops", "إجمالي الفروع")}: ${data.counts.totalShops}` },

@@ -3,7 +3,10 @@ import type { NextRequest } from "next/server";
 import { COOKIE_NAME, getSessionFromToken } from "@/lib/auth";
 
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === "/login") return NextResponse.next();
+  if (["/login", "/manifest.webmanifest", "/icon.png", "/apple-icon.png",
+    "/app-icon.jpg", "/app-icon-192.png", "/app-icon-512.png"].includes(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
 
   const session = await getSessionFromToken(request.cookies.get(COOKIE_NAME)?.value);
   if (!session) return NextResponse.redirect(new URL("/login", request.url));
@@ -14,7 +17,8 @@ export async function proxy(request: NextRequest) {
   if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/") ||
        request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/") ||
        request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/") ||
-       request.nextUrl.pathname === "/shops" || request.nextUrl.pathname.startsWith("/shops/")) &&
+       request.nextUrl.pathname === "/shops" || request.nextUrl.pathname.startsWith("/shops/") ||
+       request.nextUrl.pathname === "/vehicles" || request.nextUrl.pathname.startsWith("/vehicles/")) &&
       session.role !== "FULL_ACCESS_ADMIN") {
     return NextResponse.redirect(new URL("/", request.url));
   }
