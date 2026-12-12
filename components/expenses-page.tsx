@@ -132,11 +132,11 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    const controller = new AbortController(), q = new URLSearchParams({ scope, shopId, categoryId, from, to, status, paymentMethod, search });
+    const controller = new AbortController(), q = manager ? new URLSearchParams({ recent: "1" }) : new URLSearchParams({ scope, shopId, categoryId, from, to, status, paymentMethod, search });
     fetch(`/api/expenses?${q}`, { signal: controller.signal, cache: "no-store" }).then(async (r) => { if (!r.ok) throw new Error(await errorCode(r)); return r.json() as Promise<{ rows: Row[]; summary: typeof summary }>; })
       .then((data) => { setRows(data.rows); setSummary(data.summary); }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
     return () => controller.abort();
-  }, [scope, shopId, categoryId, from, to, status, paymentMethod, search, revision]);
+  }, [manager, scope, shopId, categoryId, from, to, status, paymentMethod, search, revision]);
   async function action(row: Row, action: "LOCK" | "DELETE") {
     if (!window.confirm(action === "LOCK" ? t("Lock this expense?", "هل تريد إقفال المصروف؟") : t("Delete this expense?", "هل تريد حذف المصروف؟"))) return;
     try {
@@ -161,14 +161,21 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
       initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined} onSaved={() => { setEditing(manager ? "new" : null); setRevision((n) => n + 1); }} onCancel={manager ? undefined : () => setEditing(null)} />}
     {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" onClick={() => { setScope(item); setShopId(""); }} className={`rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? 1 : 2}`}</button>)}</div>
       {summary && <div className="mb-4 grid gap-2 sm:grid-cols-4">{[[t("Expenses", "المصروفات"), String(summary.count)], [t("Before VAT", "قبل الضريبة"), `${summary.net} SAR`], [t("Input VAT", "ضريبة المدخلات"), `${summary.tax} SAR`], [t("Total", "الإجمالي"), `${summary.gross} SAR`]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3">{label}<p className="font-bold">{amount}</p></div>)}</div>}</>}
-    <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    {!manager && <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}><option value="">{t("All", "الكل")}</option>{!manager && <option value="overhead">{t("Company overhead", "مصروف الشركة")}</option>}{options.shops.filter((s) => scope === "all" || s.company?.companySlot === (scope === "slot1" ? 1 : 2)).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
       <label>{t("Category", "التصنيف")}<select className={inputClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">{t("All", "الكل")}</option>{options.categories.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select></label>
       <label>{t("From", "من")}<input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>{t("To", "إلى")}<input type="date" className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} /></label>
       <label>{t("Status", "الحالة")}<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("All", "الكل")}</option><option value="OPEN">{t("Open", "مفتوح")}</option><option value="LOCKED">{t("Locked", "مقفل")}</option></select></label>
       <label>{t("Payment method", "طريقة الدفع")}<select className={inputClass} value={paymentMethod} onChange={(e) => setPayment(e.target.value)}><option value="">{t("All", "الكل")}</option>{Object.entries(payments).map(([key, labels]) => <option key={key} value={key}>{labels[ar ? 1 : 0]}</option>)}</select></label>
       <label>{t("Search", "بحث")}<input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-    </div><div className="overflow-x-auto rounded border border-border bg-surface p-3">{table}{!rows.length && <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}</div>
+    </div>}
+    {manager ? <section aria-labelledby="recent-expenses" className="rounded-xl border border-border bg-surface p-4">
+      <h2 id="recent-expenses" className="mb-3 text-lg font-semibold">{t("Recent Expenses", "أحدث المصروفات")}</h2>
+      {rows.length ? <ul className="divide-y divide-border">{rows.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+        <div><p className="font-semibold">{row.expenseCode} · {ar ? row.category.nameAr : row.category.nameEn}</p><p className="text-sm text-muted">{row.shop ? (ar ? row.shop.nameAr : row.shop.nameEn) : ""}</p></div>
+        <div className="text-end"><p className="font-semibold">{row.totalAmount} SAR</p><p className="text-sm text-muted">{row.expenseDate.slice(0, 10)}</p></div>
+      </li>)}</ul> : <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}
+    </section> : <div className="overflow-x-auto rounded border border-border bg-surface p-3">{table}{!rows.length && <p>{t("No expenses found.", "لا توجد مصروفات.")}</p>}</div>}
     {!manager && <div className="print-only"><PrintLayout title={t("Expenses", "المصروفات")} company={options.companies.find((c) => scope !== "all" && c.companySlot === (scope === "slot1" ? 1 : 2))}>{scope === "all" && <p>{t("All / Consolidated", "الكل / موحد")}</p>}{table}</PrintLayout></div>}
   </section>;
 }

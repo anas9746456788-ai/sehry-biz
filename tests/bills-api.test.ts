@@ -25,7 +25,7 @@ test("purchase bills enforce shop isolation, VAT, locks and secure uploads", { s
       companyIds.push(company.id);
     }
     const category = await prisma.shopCategory.create({ data: { nameEn: `Bill test ${suffix}`, nameAr: "اختبار" } }); categoryId = category.id;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const shop = await prisma.shop.create({ data: { shopCode: `B${i}${suffix}`, companyId: company.id, categoryId: category.id, nameEn: `Bill test ${suffix}`, nameAr: "اختبار", settlementType: "OWN_STORE" } });
       shopIds.push(shop.id);
     }
@@ -89,6 +89,26 @@ test("purchase bills enforce shop isolation, VAT, locks and secure uploads", { s
     assert.equal((await request(`/api/bills/${bill.id}`, "PATCH", admin.cookie, { action: "LOCK" })).status, 200);
     assert.equal((await request(`/api/bills/${bill.id}`, "PATCH", manager.cookie, input)).status, 409);
     assert.equal((await request(`/api/bills/${bill.id}`, "DELETE", admin.cookie)).status, 409);
+    await prisma.userShopAssignment.create({ data: { userId: manager.user.id, shopId: shopIds[2] } });
+    const recentIds: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const fixture = await prisma.purchaseBill.create({ data: {
+        companyId: company.id, shopId: shopIds[i === 6 ? 1 : i % 2 === 0 ? 0 : 2], supplierId: supplier.id,
+        billNumber: `recent-${suffix}-${i}`, billDate: new Date(`2020-01-0${7 - i}T00:00:00Z`),
+        createdAt: new Date("2099-01-01T00:00:00Z"), amountExclTax: "100", taxAmount: "15",
+        totalAmount: "115", paymentMethod: "CASH", createdBy: admin.user.id,
+      } });
+      billIds.push(fixture.id);
+      if (i < 6) recentIds.push(String(fixture.id));
+    }
+    const recent = await (await request("/api/bills?recent=1", "GET", manager.cookie)).json();
+    assert.equal(recent.summary, null);
+    assert.deepEqual(recent.rows.map((row: { id: string }) => row.id), recentIds.reverse().slice(0, 5));
+    assert.doesNotMatch(JSON.stringify(recent), /companyId|balanceDue|paidAmount|basicSalary|allowance/i);
+    assert.equal((await request(`/api/bills?recent=1&shopId=${shopIds[1]}`, "GET", manager.cookie)).status, 403);
+    const adminRecent = await (await request(`/api/bills?recent=1&shopId=${shopIds[0]}`, "GET", admin.cookie)).json();
+    assert.equal(adminRecent.rows.length, 4);
+    assert.equal(adminRecent.rows[0].id, bill.id);
     await prisma.userShopAssignment.delete({ where: { userId_shopId: { userId: manager.user.id, shopId: shopIds[0] } } });
     assert.equal((await request(uploads[1], "GET", manager.cookie)).status, 404);
     assert.ok(await prisma.auditLog.count({ where: { tableName: "purchase_bills", recordId: { in: billIds }, userId: { in: userIds } } }) >= 4);

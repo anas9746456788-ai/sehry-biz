@@ -28,7 +28,12 @@ export async function GET(request: Request) {
       ...(search ? { OR: [{ expenseCode: { contains: search, mode: "insensitive" } }, { refNo: { contains: search, mode: "insensitive" } },
         { remarks: { contains: search, mode: "insensitive" } }, { category: { nameEn: { contains: search, mode: "insensitive" } } }, { category: { nameAr: { contains: search, mode: "insensitive" } } }] } : {}),
     };
-    const rows = await prisma.companyExpense.findMany({ where, select: expenseSelect, orderBy: [{ expenseDate: "desc" }, { id: "desc" }] });
+    const recent = manager && q.get("recent") === "1";
+    const rows = await prisma.companyExpense.findMany({
+      where, select: expenseSelect,
+      orderBy: recent ? [{ createdAt: "desc" }, { id: "desc" }] : [{ expenseDate: "desc" }, { id: "desc" }],
+      ...(recent ? { take: 5 } : {}),
+    });
     const summary = manager ? null : rows.reduce((a, r) => ({ count: a.count + 1, net: a.net.plus(r.amountExclVat), tax: a.tax.plus(r.vatAmount), gross: a.gross.plus(r.totalAmount) }),
       { count: 0, net: new Prisma.Decimal(0), tax: new Prisma.Decimal(0), gross: new Prisma.Decimal(0) });
     return jsonResponse({ rows: manager ? rows.map(managerExpense) : rows, summary }, { headers: { "Cache-Control": "no-store" } });

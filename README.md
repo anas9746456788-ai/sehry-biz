@@ -17,6 +17,7 @@ npm run lint
 ## Authentication
 
 - Run `npx tsx prisma/seed.ts` to create the development `admin` account if it does not exist. Its initial password is `Admin@1234`; change it immediately. Re-running the seed never resets an existing account or password, and the development account is not created by the seed in production.
+- For a local test database, run `npm run seed:demo` after the base seed. This adds demo operational and financial records; it is disabled in production. Existing company slots are reused without changing their details. Re-running preserves existing transactions and their original relative dates, but restores the demo managers' passwords and shop assignments. Conflicting non-demo manager accounts stop the seed without changes.
 - Set a unique `AUTH_SECRET` of at least 32 UTF-8 bytes before production. A fixed fallback is used only outside production. Production cookies require HTTPS. Keep secrets in environment configuration, not source control.
 - Sessions use an eight-hour signed, HTTP-only cookie. Authorization rechecks the user's current role and active status for every request; password resets also invalidate prior sessions. Logout removes the browser cookie, but a copied token remains valid until expiry or a password reset; durable per-session revocation requires a future session store.
 - Login does not currently have rate limiting. Configure reliable login throttling at the deployment edge before exposing the service publicly.

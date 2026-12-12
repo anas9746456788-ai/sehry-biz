@@ -8,7 +8,7 @@ const actions = [
   { en: "Daily Sales", ar: "المبيعات اليومية" },
   { en: "Add Bill", ar: "إضافة فاتورة" },
   { en: "Shop Expense / Petty Cash", ar: "مصروفات المحل" },
-  { en: "Add Employee (No Salary)", ar: "إضافة موظف" },
+  { en: "Add Employee", ar: "إضافة موظف" },
   { en: "Salary Advance", ar: "سلفة راتب" },
   { en: "Transfer / Status", ar: "نقل / حالة الموظف" },
 ] as const;

@@ -29,7 +29,12 @@ export async function GET(request: Request) {
       ...(begin || end ? { billDate: { ...(begin ? { gte: begin } : {}), ...(end ? { lte: end } : {}) } } : {}),
       ...(search ? { OR: [{ billNumber: { contains: search, mode: "insensitive" } }, { supplier: { nameEn: { contains: search, mode: "insensitive" } } }, { supplier: { nameAr: { contains: search, mode: "insensitive" } } }] } : {}),
     };
-    const rows = await prisma.purchaseBill.findMany({ where, select: billSelect, orderBy: [{ billDate: "desc" }, { id: "desc" }] });
+    const recent = manager && q.get("recent") === "1";
+    const rows = await prisma.purchaseBill.findMany({
+      where, select: billSelect,
+      orderBy: recent ? [{ createdAt: "desc" }, { id: "desc" }] : [{ billDate: "desc" }, { id: "desc" }],
+      ...(recent ? { take: 5 } : {}),
+    });
     const summary = manager ? null : rows.reduce((a, b) => ({ count: a.count + 1, net: a.net.plus(b.amountExclTax), tax: a.tax.plus(b.taxAmount), gross: a.gross.plus(b.totalAmount) }),
       { count: 0, net: new Prisma.Decimal(0), tax: new Prisma.Decimal(0), gross: new Prisma.Decimal(0) });
     return jsonResponse({ rows: manager ? rows.map(managerBill) : rows, summary }, { headers: { "Cache-Control": "no-store" } });
