@@ -40,7 +40,7 @@ export function DocumentCropper({ file, width, height, onCrop, onError }: {
       className="block w-full accent-brand-gold" onChange={(event) => { onCrop(null); set(Number(event.target.value)); }} /></label>;
   }
   return <div className="space-y-2 rounded border border-brand-gold p-3">
-    <p className="text-sm">{ar ? "إطار القص الثابت" : "Fixed crop frame"} — {width} × {height}px</p>
+    <p className="text-sm">{ar ? "قص الصورة" : "Crop image"}</p>
     <canvas ref={canvas} width={width} height={height} aria-label={ar ? "معاينة القص" : "Crop preview"} className="w-full max-w-sm border border-brand-gold" />
     {slider(ar ? "التكبير" : "Zoom", zoom, 1, 3, 0.1, setZoom)}
     {slider(ar ? "أفقي" : "Horizontal", x, 0, 100, 1, setX)}

@@ -30,6 +30,9 @@ You are a Senior Full-Stack ERP Architect and Engineer building **Shehry_Biz**, 
 - Step 12 and all future steps must convey severity through visual styling and meaningful status labels, never literal color names in UI text.
 - Preserve the shared Light/Dark switcher and its persisted preference in future layout work. **Print protection:** All `PrintLayout` output must force a white `#FFFFFF` background, dark navy/black text (`#0B1F3A` / `#000000`), and subtle gold dividers regardless of screen theme.
 
+## CLEAN BUSINESS UI — NO TECHNICAL CLUTTER
+- Steps 14–24 must use concise business labels. Do not display developer notes, implementation steps, upload sizes, image dimensions, formats, compression details, or storage paths; keep validation and image processing in the background.
+
 ## REMAINING MICRO-STEPS ROADMAP (STEPS 3 TO 24)
 - **Step 3:** Create `lib/prisma.ts`, BigInt/Decimal JSON serializer, Bilingual (EN LTR / AR RTL) Layout Shell (`Shehry_Biz`), Reusable `PrintLayout` (Company Header, A4/Thermal CSS), and PDF/Excel export helpers.
 - **Step 4:** Authentication (Login/Logout, encrypted cookies/sessions), Strict RBAC Middleware, initial Admin seed user, and User Management CRUD + Shop Assignments.

@@ -21,6 +21,19 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 type ManagerContextValue = { shops: ManagerShop[]; selectedShop: ManagerShop | null; loading: boolean; error: boolean };
 const ManagerContext = createContext<ManagerContextValue | null>(null);
 
+const navigation = [
+  { href: "/", en: "Dashboard", ar: "لوحة المعلومات", icon: "M3 10 12 3l9 7v10H3z M9 20v-6h6v6" },
+  { href: "/alerts", en: "Expiry Alerts", ar: "تنبيهات الانتهاء", icon: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 20h4" },
+  { href: "/users", en: "Users", ar: "المستخدمون", icon: "M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 7 M20 21v-2a4 4 0 0 0-3-3.87" },
+  { href: "/companies", en: "Companies", ar: "الشركات", icon: "M4 21V4h10v17 M14 9h6v12 M2 21h20 M7 7h1 M10 7h1 M7 11h1 M10 11h1 M7 15h1 M10 15h1 M17 12h1 M17 16h1" },
+  { href: "/shops", en: "Shops", ar: "الفروع", icon: "M3 10h18l-2-6H5z M5 10v10h14V10 M9 20v-6h6v6" },
+  { href: "/sales", en: "Daily Sales", ar: "المبيعات اليومية", icon: "M4 4h16v16H4z M7 8h10 M7 12h3 M14 12h3 M7 16h3 M14 16h3" },
+  { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
+  { href: "/employees/transfers", en: "Transfers", ar: "سجل النقل والحالة", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
+  { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },
+  { href: "/settings/lookups", en: "Master Settings / Lookups", ar: "الإعدادات الأساسية / القوائم", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },
+] as const;
+
 export function useLanguage(): LanguageContextValue {
   const context = useContext(LanguageContext);
 
@@ -44,12 +57,44 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [logoutError, setLogoutError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
+  const [sidebarHover, setSidebarHover] = useState(false);
+  const [sidebarFocus, setSidebarFocus] = useState(false);
+  const [desktopNavigation, setDesktopNavigation] = useState(false);
   const [managerData, setManagerData] = useState<{ userId: string; shops: ManagerShop[]; error: boolean } | null>(null);
   const [selectedShopId, setSelectedShopId] = useState("");
   const initializedUser = useRef<string | null>(null);
   const managerId = user?.role === "SHOP_MANAGER" ? user.id : null;
   const alerts = useAdminAlerts(user?.role === "FULL_ACCESS_ADMIN", pathname);
   const alertCount = alerts.data ? alerts.data.summary.EXPIRED + alerts.data.summary.URGENT + alerts.data.summary.UPCOMING : 0;
+  const sidebarExpanded = sidebarPinned || sidebarHover || sidebarFocus;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try { setSidebarPinned(window.localStorage.getItem("shehry-biz-sidebar-expanded") === "true"); }
+      catch (error) { console.error("Unable to load navigation preference:", error); }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+    const update = () => { setDesktopNavigation(media.matches); if (media.matches) setMenuOpen(false); };
+    const timer = window.setTimeout(update, 0);
+    media.addEventListener("change", update);
+    return () => { window.clearTimeout(timer); media.removeEventListener("change", update); };
+  }, []);
+
+  function toggleNavigation() {
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      setMenuOpen((open) => !open);
+      return;
+    }
+    const next = !sidebarPinned;
+    setSidebarPinned(next);
+    try { window.localStorage.setItem("shehry-biz-sidebar-expanded", String(next)); }
+    catch (error) { console.error("Unable to persist navigation preference:", error); }
+  }
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -136,9 +181,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-shell flex h-dvh w-full flex-col overflow-hidden">
         <header className="relative z-40 h-16 w-full shrink-0 border-b border-brand-gold/40 bg-brand-navy text-white">
           <div className="flex h-full w-full items-center gap-1 px-2 sm:gap-4 sm:px-4">
-            {user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "فتح قائمة التنقل" : "Toggle navigation"}
-              aria-expanded={menuOpen} aria-controls="admin-navigation" onClick={() => setMenuOpen(!menuOpen)}
-              className="rounded border border-brand-gold/40 p-2 text-brand-gold-highlight md:hidden">
+            {user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "تبديل قائمة التنقل" : "Toggle navigation"}
+              aria-expanded={desktopNavigation ? sidebarExpanded : menuOpen} aria-controls="admin-navigation" onClick={toggleNavigation}
+              className="rounded border border-brand-gold/40 p-2 text-brand-gold-highlight hover:bg-brand-navy-hover">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-5"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
             </button>}
             <Link
@@ -255,39 +300,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <div className="app-shell-content relative flex min-h-0 w-full flex-1">
           {menuOpen && user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "إغلاق قائمة التنقل" : "Close navigation"}
-            className="fixed inset-0 top-16 z-20 bg-black/50 md:hidden" onClick={() => setMenuOpen(false)} />}
+            className="fixed inset-0 top-16 z-20 bg-black/50 lg:hidden print:hidden" onClick={() => setMenuOpen(false)} />}
           {user?.role === "FULL_ACCESS_ADMIN" && (
-            <aside id="admin-navigation" className={`${menuOpen ? "block" : "hidden"} absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-y-auto bg-brand-navy px-4 py-4 text-white md:relative md:block`}
+            <aside id="admin-navigation"
+              className={`absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-x-hidden overflow-y-auto bg-brand-navy py-4 text-white transition-[width,transform,visibility] duration-200 lg:visible lg:relative lg:translate-x-0 lg:rtl:translate-x-0 print:hidden ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full rtl:translate-x-full"} ${sidebarExpanded ? "lg:w-64" : "lg:w-16"}`}
+              onMouseEnter={() => setSidebarHover(true)} onMouseLeave={() => setSidebarHover(false)}
+              onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setSidebarFocus(true); }}
+              onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSidebarFocus(false); }}
               onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}>
-              <nav aria-label={language === "ar" ? "التنقل" : "Navigation"}>
-                <Link href="/" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "لوحة المعلومات" : "Dashboard"}
-                </Link>
-                <Link href="/alerts" className="flex items-center justify-between rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "تنبيهات الانتهاء" : "Expiry Alerts"}
-                  {alertCount > 0 && <span className="rounded-full bg-brand-gold px-2 text-xs font-bold text-brand-navy">{alertCount}</span>}
-                </Link>
-                <Link href="/users" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "المستخدمون" : "Users"}
-                </Link>
-                <Link href="/companies" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "الشركات (رقمان ضريبيان)" : "Companies (2 VAT IDs)"}
-                </Link>
-                <Link href="/shops" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "الفروع" : "Shops"}
-                </Link>
-                <Link href="/employees" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "الموظفون" : "Employees"}
-                </Link>
-                <Link href="/employees/transfers" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "سجل النقل والحالة" : "Transfers"}
-                </Link>
-                <Link href="/vehicles" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "المركبات" : "Vehicles"}
-                </Link>
-                <Link href="/settings/lookups" className="block rounded border-s-2 border-brand-gold px-3 py-2 hover:bg-brand-navy-hover">
-                  {language === "ar" ? "الإعدادات الأساسية / القوائم" : "Master Settings / Lookups"}
-                </Link>
+              <nav aria-label={language === "ar" ? "التنقل" : "Navigation"} className="space-y-1 px-2">
+                {navigation.map((item) => {
+                  const label = language === "ar" ? item.ar : item.en;
+                  const active = item.href === "/" ? pathname === "/" : pathname === item.href || (item.href !== "/employees" && pathname.startsWith(`${item.href}/`));
+                  return <Link key={item.href} href={item.href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
+                    className={`relative flex min-h-11 items-center gap-3 rounded border-s-2 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-gold ${active ? "border-brand-gold bg-brand-navy-hover text-brand-gold-highlight" : "border-transparent text-white hover:bg-brand-navy-hover"}`}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0"><path d={item.icon} /></svg>
+                    <span className={`whitespace-nowrap ${sidebarExpanded ? "" : "lg:hidden"}`}>{label}</span>
+                    {item.href === "/alerts" && alertCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{alertCount}</span>}
+                  </Link>;
+                })}
               </nav>
             </aside>
           )}

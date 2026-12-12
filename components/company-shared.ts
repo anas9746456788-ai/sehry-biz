@@ -51,7 +51,6 @@ export function companyRows(company: Company, ar: boolean): { label: string; val
     })),
     { label: ar ? "الحالة" : "Status", value: company.status === "ACTIVE"
       ? (ar ? "نشطة" : "Active") : (ar ? "غير نشطة" : "Inactive") },
-    { label: ar ? "محجوز لمرحلة فاتورة 2 (مؤجل)" : "Reserved for ZATCA Phase 2 (Deferred)", value: "—" },
   ];
 }
 
@@ -89,9 +88,9 @@ export function companyErrorMessage(code: string, ar: boolean): string {
     DUPLICATE_SLOT: ["This slot is already configured.", "تم إعداد هذا الرقم بالفعل."],
     COMPANY_LIMIT: ["Only two companies are allowed.", "يسمح بشركتين فقط."],
     INVALID_COMPANY_CONFIGURATION: ["The stored company slots are invalid. An administrator must correct the existing data.", "أرقام الشركات المخزنة غير صالحة. يجب على المسؤول تصحيح البيانات الحالية."],
-    FILE_TOO_LARGE: ["The logo must be non-empty and no larger than 5 MB.", "يجب ألا يتجاوز حجم الشعار 5 ميجابايت."],
-    INVALID_IMAGE_TYPE: ["Use a PNG, JPEG, or WebP image.", "استخدم صورة PNG أو JPEG أو WebP."],
-    INVALID_IMAGE: ["The image is invalid or too large to decode.", "الصورة غير صالحة أو كبيرة جدًا للمعالجة."],
+    FILE_TOO_LARGE: ["The logo is empty or too large.", "الشعار فارغ أو حجمه كبير جدًا."],
+    INVALID_IMAGE_TYPE: ["Choose a supported image.", "اختر صورة مدعومة."],
+    INVALID_IMAGE: ["The image is invalid or too large.", "الصورة غير صالحة أو كبيرة جدًا."],
     CONCURRENT_UPDATE: ["Another update occurred. Reload and try again.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
     NOT_FOUND: ["Company not found.", "الشركة غير موجودة."],
     LOGO_UPLOAD_FAILED: ["Company saved, but the logo upload failed. Try saving again.", "تم حفظ الشركة، لكن تحميل الشعار فشل. حاول الحفظ مرة أخرى."],

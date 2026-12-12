@@ -1,7 +1,7 @@
 import { ApiError, assertSameOrigin } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { assertSalesShop, auditSale, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertSalesShop, auditSale, managerSale, salesError, salesId, salesSelect } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 import { readUploadForm, removeImage, saveSalesDocument } from "@/lib/storage";
 
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       return updated;
     });
     url = undefined;
-    return jsonResponse(sale);
+    return jsonResponse(manager ? managerSale(sale) : sale);
   } catch (error) {
     if (url) { try { await removeImage(url); } catch (cleanupError) { console.error("Could not remove failed sales upload:", cleanupError); } }
     return salesError(error);

@@ -4,7 +4,7 @@ import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
-import { assertSalesShop, auditSale, parseSale, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
 
 export async function GET(request: Request) {
   await connection();
@@ -30,7 +30,12 @@ export async function GET(request: Request) {
         OR: [{ shopCode: { contains: search, mode: "insensitive" } }, { nameEn: { contains: search, mode: "insensitive" } }, { nameAr: { contains: search, mode: "insensitive" } }] } } : {}),
     };
     const rows = await prisma.dailyPosSale.findMany({ where, select: salesSelect, orderBy: [{ saleDate: "desc" }, { id: "desc" }] });
-    return jsonResponse(rows, { headers: { "Cache-Control": "no-store" } });
+    const summary = ids ? null : rows.reduce((total, row) => ({
+      gross: total.gross.plus(row.totalGross), cash: total.cash.plus(row.cashAmt),
+      card: total.card.plus(row.totalGross).minus(row.cashAmt), mdr: total.mdr.plus(row.totalMdrFee).plus(row.mdrInputVat),
+      settlement: total.settlement.plus(row.netSettlement),
+    }), { gross: new Prisma.Decimal(0), cash: new Prisma.Decimal(0), card: new Prisma.Decimal(0), mdr: new Prisma.Decimal(0), settlement: new Prisma.Decimal(0) });
+    return jsonResponse({ rows: ids ? rows.map(managerSale) : rows, summary }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return salesError(error); }
 }
 
@@ -42,10 +47,11 @@ export async function POST(request: Request) {
     const sale = await prisma.$transaction(async (tx) => {
       const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
       if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
-      const record = await tx.dailyPosSale.create({ data: { ...saleData(input), companyId: shop.companyId, postedBy: BigInt(user.id) }, select: salesSelect });
+      const calculated = await calculateSale(tx, shop.companyId, input);
+      const record = await tx.dailyPosSale.create({ data: { ...saleData(calculated), companyId: shop.companyId, postedBy: BigInt(user.id) }, select: salesSelect });
       await auditSale(tx, BigInt(user.id), "SALE_CREATED", record);
       return record;
     });
-    return jsonResponse(sale, { status: 201 });
+    return jsonResponse(manager ? managerSale(sale) : sale, { status: 201 });
   } catch (error) { return salesError(error); }
 }

@@ -162,7 +162,7 @@ export function ShopsPage() {
             <input type="number" step="0.0000001" min="-180" max="180" className={inputClass} dir="ltr" value={form.longitude} onChange={(event) => setForm({ ...form, longitude: event.target.value })} />
           </label>
         </div>
-        <label className="text-sm font-medium">{t("Shop photo (PNG, JPEG or WebP, up to 5 MB)", "صورة الفرع (PNG أو JPEG أو WebP، حتى 5 ميجابايت)")}
+        <label className="text-sm font-medium">{t("Shop photo", "صورة الفرع")}
           <input type="file" accept="image/png,image/jpeg,image/webp" className={inputClass} onChange={(event) => {
             const file = event.target.files?.[0] ?? null;
             setCroppedPhoto(null); setOriginalPhoto(null); setInvalidPhoto(false); setError("");

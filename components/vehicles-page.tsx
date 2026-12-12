@@ -120,7 +120,7 @@ export function VehiclesPage() {
       {driver && driverStatus && <p className={`rounded border p-3 ${statusClass(driverStatus)}`}>{t("Driver Iqama", "إقامة السائق")}: {driver.nationalIdNo ?? "—"} · {driver.saudiIdExp?.slice(0, 10) ?? "—"} · {statusText(driverStatus, ar)}</p>}
       <div className="grid gap-4 sm:grid-cols-2">{vehicleDocuments.map((doc) => <div key={doc.field}>
         <label>{t(`${doc.en} expiry`, `انتهاء ${doc.ar}`)}<input type="date" className={inputClass} value={form[doc.expiry]} onChange={(e) => setForm({ ...form, [doc.expiry]: e.target.value })} /></label>
-        <label>{t(`${doc.en} document (image or PDF, up to 5 MB)`, `مستند ${doc.ar} (صورة أو PDF، حتى ٥ ميجابايت)`)}
+        <label>{t(`${doc.en} document`, `مستند ${doc.ar}`)}
           <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className={inputClass} onChange={(e) => setUploads({ ...uploads, [doc.field]: e.target.files?.[0] })} /></label>
       </div>)}</div>
       <div className="flex gap-2"><button type="submit" className={`${buttonClass} bg-brand-gold text-brand-navy`} disabled={busy}>{t("Save", "حفظ")}</button>

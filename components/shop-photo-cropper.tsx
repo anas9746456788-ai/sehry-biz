@@ -45,7 +45,7 @@ export function ShopPhotoCropper({ file, onCrop, onError }: {
     </label>;
 
   return <div className="space-y-3 rounded-lg border border-border p-3">
-    <p className="text-sm font-medium">{ar ? "قص صورة الفرع (4:3)" : "Crop shop photo (4:3)"}</p>
+    <p className="text-sm font-medium">{ar ? "قص صورة الفرع" : "Crop shop photo"}</p>
     <canvas ref={canvas} width={800} height={600} className="aspect-4/3 w-full max-w-md rounded border border-border" aria-label={ar ? "معاينة القص" : "Crop preview"} />
     {slider(ar ? "التكبير" : "Zoom", zoom, 1, 3, 0.1, setZoom)}
     {slider(ar ? "أفقي" : "Horizontal", horizontal, 0, 100, 1, setHorizontal)}

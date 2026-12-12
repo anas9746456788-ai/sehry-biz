@@ -15,6 +15,16 @@ export const salesSelect = {
   company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } },
 } satisfies Prisma.DailyPosSaleSelect;
 export type SaleRecord = Prisma.DailyPosSaleGetPayload<{ select: typeof salesSelect }>;
+export function managerSale(sale: SaleRecord) {
+  return {
+    id: sale.id, shopId: sale.shopId, saleDate: sale.saleDate, cashAmt: sale.cashAmt,
+    madaGross: sale.madaGross, visaGross: sale.visaGross, mcGross: sale.mcGross,
+    amexGross: sale.amexGross, otherCardGross: sale.otherCardGross,
+    totalGross: sale.totalGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
+    shop: { shopCode: sale.shop.shopCode, nameEn: sale.shop.nameEn, nameAr: sale.shop.nameAr },
+  };
+}
+export type ManagerSale = ReturnType<typeof managerSale>;
 
 export function salesDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ApiError(400, "INVALID_DATE");
@@ -37,15 +47,48 @@ export function parseSale(body: unknown) {
     throw new ApiError(400, "INVALID_INPUT");
   }
   const cards = value.cards as Record<string, unknown>;
-  const parsed = {} as SalesAmounts["cards"];
+  if (Object.keys(cards).some((key) => !salesCardTypes.some((type) => type === key))) throw new ApiError(400, "INVALID_INPUT");
+  const parsed = {} as Record<(typeof salesCardTypes)[number], string>;
   for (const type of salesCardTypes) {
     const item = cards[type];
-    if (!item || typeof item !== "object" || Array.isArray(item)) throw new ApiError(400, "INVALID_INPUT");
-    const entry = item as Record<string, unknown>;
-    if (typeof entry.amount !== "string" || typeof entry.ratePct !== "string") throw new ApiError(400, "INVALID_INPUT");
-    parsed[type] = { amount: entry.amount, ratePct: entry.ratePct, vatPct: "15.00" };
+    if (item === undefined) { parsed[type] = "0"; continue; }
+    const amount = typeof item === "string" ? item : item && typeof item === "object" && !Array.isArray(item)
+      ? (item as Record<string, unknown>).amount : null;
+    if (typeof amount !== "string") throw new ApiError(400, "INVALID_INPUT");
+    parsed[type] = amount;
   }
-  const input = { cash: value.cash, cards: parsed };
+  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), cash: value.cash, cards: parsed };
+}
+
+export async function latestSalesRates(tx: Prisma.TransactionClient, companyId: bigint, date: Date) {
+  const rates = await tx.cardMdrRate.findMany({
+    where: { companyId, effectiveFrom: { lte: date }, cardType: { in: [...salesCardTypes] } },
+    orderBy: [{ effectiveFrom: "desc" }, { id: "desc" }],
+  });
+  return salesCardTypes.flatMap((type) => {
+    const rate = rates.find((entry) => entry.cardType === type);
+    return rate ? [{ type, ratePct: rate.defaultRatePct.toFixed(3), vatPct: rate.vatPct.toFixed(2) }] : [];
+  });
+}
+
+export async function calculateSale(tx: Prisma.TransactionClient, companyId: bigint, sale: ReturnType<typeof parseSale>) {
+  const rates = await latestSalesRates(tx, companyId, sale.saleDate);
+  return calculateSaleWithRates(sale, rates);
+}
+
+export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates: Awaited<ReturnType<typeof latestSalesRates>>) {
+  const cards = {} as SalesAmounts["cards"];
+  for (const type of salesCardTypes) {
+    const rate = rates.find((entry) => entry.type === type);
+    const amount = sale.cards[type];
+    if (!/^\d{1,13}(?:\.\d{1,2})?$/.test(amount)) throw new ApiError(400, "INVALID_SALES_AMOUNT");
+    if (new Prisma.Decimal(amount).greaterThan(0) && !rate) throw new ApiError(400, "CARD_NOT_CONFIGURED");
+    if (new Prisma.Decimal(amount).greaterThan(0) && rate && !new Prisma.Decimal(rate.vatPct).equals(15)) {
+      throw new ApiError(409, "UNSUPPORTED_MDR_VAT");
+    }
+    cards[type] = { amount, ratePct: rate?.ratePct ?? "0", vatPct: "15" };
+  }
+  const input = { cash: sale.cash, cards };
   let calculated;
   try { calculated = calculateSales(input); }
   catch (error) {
@@ -55,10 +98,10 @@ export function parseSale(body: unknown) {
   const limit = new Prisma.Decimal("9999999999999.99");
   if ([calculated.totalGross, calculated.outputVat, calculated.totalMdrFee, calculated.mdrInputVat, calculated.netSettlement]
     .some((number) => new Prisma.Decimal(number).abs().greaterThan(limit))) throw new ApiError(400, "INVALID_SALES_AMOUNT");
-  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), input, calculated };
+  return { ...sale, input, calculated };
 }
 
-export function saleData(sale: ReturnType<typeof parseSale>) {
+export function saleData(sale: Awaited<ReturnType<typeof calculateSale>>) {
   const c = sale.input.cards, totals = sale.calculated;
   return {
     shopId: sale.shopId, saleDate: sale.saleDate, cashAmt: sale.input.cash,

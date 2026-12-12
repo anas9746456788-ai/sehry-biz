@@ -133,7 +133,7 @@ export function CompaniesPage() {
               <option value="INACTIVE">{ar ? "غير نشطة" : "Inactive"}</option>
             </select>
           </label>
-          <label className="text-sm font-medium">{ar ? "شعار الشركة (PNG أو JPEG أو WebP، حتى 5 ميجابايت)" : "Company logo (PNG, JPEG or WebP, up to 5 MB)"}
+          <label className="text-sm font-medium">{ar ? "شعار الشركة" : "Company logo"}
             <input className={inputClass} type="file" accept="image/png,image/jpeg,image/webp"
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
@@ -144,7 +144,6 @@ export function CompaniesPage() {
         </div>
         {preview && <Image src={preview} alt={ar ? "معاينة الشعار" : "Logo preview"} width={120} height={120} unoptimized
           className="max-h-30 w-auto rounded border border-border bg-white object-contain p-2" />}
-        <p className="text-sm text-muted">{ar ? "محجوز لمرحلة فاتورة 2 (مؤجل)" : "Reserved for ZATCA Phase 2 (Deferred)"}</p>
         <div className="flex gap-2">
           <button type="submit" disabled={busy} className="rounded-lg bg-brand-gold px-4 py-2 font-semibold text-brand-navy disabled:opacity-60">
             {busy ? (ar ? "جارٍ الحفظ..." : "Saving...") : (ar ? "حفظ" : "Save")}

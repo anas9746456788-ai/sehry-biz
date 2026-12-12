@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
 
 const actions = [
-  { en: "Daily Sales", ar: "المبيعات اليومية", step: 13 },
-  { en: "Add Bill", ar: "إضافة فاتورة", step: 14 },
-  { en: "Expenses", ar: "المصروفات", step: 16 },
-  { en: "Add Employee (No Salary)", ar: "إضافة موظف", step: 9 },
-  { en: "Salary Advance", ar: "سلفة راتب", step: 18 },
-  { en: "Transfer / Status", ar: "نقل / حالة الموظف", step: 11 },
+  { en: "Daily Sales", ar: "المبيعات اليومية" },
+  { en: "Add Bill", ar: "إضافة فاتورة" },
+  { en: "Expenses", ar: "المصروفات" },
+  { en: "Add Employee (No Salary)", ar: "إضافة موظف" },
+  { en: "Salary Advance", ar: "سلفة راتب" },
+  { en: "Transfer / Status", ar: "نقل / حالة الموظف" },
 ] as const;
 
 export function ManagerDashboard() {
@@ -31,8 +31,9 @@ export function ManagerDashboard() {
     </p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {actions.map((action, index) => <button key={action.en} type="button" disabled={!selectedShop || loading || error}
-        aria-expanded={index === 3 || index === 5 ? undefined : selected === index} onClick={() => {
-          if (index === 3 && selectedShop) router.push(`/employees/new?shopId=${encodeURIComponent(selectedShop.id)}`);
+        aria-expanded={index === 0 || index === 3 || index === 5 ? undefined : selected === index} onClick={() => {
+          if (index === 0 && selectedShop) router.push("/manager-sales");
+          else if (index === 3 && selectedShop) router.push(`/employees/new?shopId=${encodeURIComponent(selectedShop.id)}`);
           else if (index === 5 && selectedShop) router.push("/transfers");
           else setSelected(selected === index ? null : index);
         }}
@@ -42,9 +43,7 @@ export function ManagerDashboard() {
     </div>
     {selected !== null && selectedShop && <div role="status" className="mt-4 rounded-xl border border-brand-gold bg-surface p-4">
       <p className="font-semibold">{ar ? actions[selected].ar : actions[selected].en}</p>
-      <p className="mt-1 text-sm text-muted">{ar
-        ? `ستتوفر هذه العملية في الخطوة ${actions[selected].step}.`
-        : `This action will be available in Step ${actions[selected].step}.`}</p>
+      <p className="mt-1 text-sm text-muted">{ar ? "غير متاح حاليًا." : "Not available yet."}</p>
     </div>}
   </section>;
 }

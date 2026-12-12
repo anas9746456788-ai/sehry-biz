@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { ApiError } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { salesDate, salesError, salesId } from "@/lib/sales";
+import { latestSalesRates, salesDate, salesError, salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 
 export async function GET(request: Request) {
@@ -20,19 +20,16 @@ export async function GET(request: Request) {
         company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } } },
       orderBy: { shopCode: "asc" },
     });
-    let rates: { cardType: string; defaultRatePct: string; vatPct: string }[] = [];
+    const companies = manager ? [] : await prisma.company.findMany({
+      select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true },
+      orderBy: { companySlot: "asc" },
+    });
+    let cardTypes: string[] = [];
     if (shopId && dateValue) {
       const shop = shops.find((entry) => entry.id === shopId);
       if (!shop) throw new ApiError(manager ? 403 : 404, manager ? "ACCESS_DENIED" : "NOT_FOUND");
-      const all = await prisma.cardMdrRate.findMany({ where: { companyId: shop.companyId, effectiveFrom: { lte: salesDate(dateValue) } },
-        orderBy: [{ effectiveFrom: "desc" }, { id: "desc" }] });
-      const seen = new Set<string>();
-      rates = all.filter((rate) => {
-        if (seen.has(rate.cardType)) return false;
-        seen.add(rate.cardType);
-        return true;
-      }).map((rate) => ({ cardType: rate.cardType, defaultRatePct: rate.defaultRatePct.toFixed(3), vatPct: rate.vatPct.toFixed(2) }));
+      cardTypes = (await latestSalesRates(prisma, shop.companyId, salesDate(dateValue))).map((rate) => rate.type);
     }
-    return jsonResponse({ shops, rates }, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse({ shops, cardTypes, companies }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return salesError(error); }
 }
