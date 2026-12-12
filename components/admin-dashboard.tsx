@@ -66,7 +66,8 @@ export function AdminDashboard() {
   const metrics = data ? [
     { label: t("Active shops", "الفروع النشطة"), value: String(data.counts.activeShops), detail: `${t("Total shops", "إجمالي الفروع")}: ${data.counts.totalShops}` },
     { label: t("Active employees", "الموظفون النشطون"), value: String(data.counts.activeEmployees), detail: "" },
-    { label: t("Pending approvals", "طلبات بانتظار الموافقة"), value: String(data.counts.pendingApprovals), detail: "", highlight: data.counts.pendingApprovals > 0 },
+    { label: t("Pending approvals", "طلبات بانتظار الموافقة"), value: String(data.counts.pendingApprovals), detail: "", highlight: data.counts.pendingApprovals > 0,
+      href: `/employees?approvalStatus=PENDING_ADMIN_APPROVAL${scope === "all" ? "" : `&scope=${scope === "slot1" ? "1" : "2"}`}` },
     { label: t("This month POS sales", "مبيعات نقاط البيع هذا الشهر"), value: formatSar(data.totals.month.sales, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.sales, ar)}` },
     { label: t("This month purchase bills", "فواتير المشتريات هذا الشهر"), value: formatSar(data.totals.month.bills, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.bills, ar)}` },
     { label: t("This month expenses", "المصروفات هذا الشهر"), value: formatSar(data.totals.month.expenses, ar), detail: `${t("Today", "اليوم")}: ${formatSar(data.totals.today.expenses, ar)}` },
@@ -129,8 +130,8 @@ export function AdminDashboard() {
       <p className="mb-4 text-sm text-muted">{scopeName} · {t("As of", "بتاريخ")} {data.asOfDate} · {t("Saudi Arabia", "السعودية")}</p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map((metric) => <article key={metric.label}
         className={`rounded-xl border bg-surface p-4 ${metric.highlight ? "border-brand-gold" : "border-border"}`}>
-        <h2 className="text-sm text-muted">{metric.label}</h2>
-        <p className={`mt-2 text-2xl font-bold ${metric.highlight ? "text-status-warning" : ""}`}>{metric.value}</p>
+        <h2 className="text-sm text-muted">{metric.href ? <Link className="underline hover:text-brand-gold" href={metric.href}>{metric.label}</Link> : metric.label}</h2>
+        <p className={`mt-2 text-2xl font-bold ${metric.highlight ? "text-status-warning" : ""}`}>{metric.href ? <Link href={metric.href}>{metric.value}</Link> : metric.value}</p>
         {metric.detail && <p className="mt-1 text-sm text-muted">{metric.detail}</p>}
       </article>)}</div>
       <article className="mt-4 rounded-xl border border-border bg-surface p-4">

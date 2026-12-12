@@ -6,21 +6,24 @@ import { useEffect, useMemo, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
 import type { Company } from "@/components/company-shared";
-import { employeeMessage } from "@/components/employee-shared";
+import { employeeMessage, employeeStatus } from "@/components/employee-shared";
 import type { Employee, EmployeeOptions } from "@/components/employee-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import { EmployeeActionDialog } from "@/components/employee-action";
+import type { EmployeeAction } from "@/components/employee-action";
 
-export function EmployeesPage() {
+export function EmployeesPage({ initialApproval = "", initialScope = "" }: { initialApproval?: string; initialScope?: string }) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [options, setOptions] = useState<EmployeeOptions | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [scope, setScope] = useState("");
+  const [scope, setScope] = useState(initialScope);
   const [shop, setShop] = useState("");
-  const [approval, setApproval] = useState("");
+  const [approval, setApproval] = useState(initialApproval);
+  const [action, setAction] = useState<{ id: string; type: EmployeeAction } | null>(null);
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -56,7 +59,7 @@ export function EmployeesPage() {
   ];
   const rows = filtered.map((item) => ({ code: item.empCode, name: ar ? item.nameAr : item.nameEn,
     shop: `${item.shop.shopCode} — ${ar ? item.shop.nameAr : item.shop.nameEn}`,
-    approval: item.approvalStatus, status: item.employmentStatus }));
+    approval: employeeStatus(item.approvalStatus, ar), status: employeeStatus(item.employmentStatus, ar) }));
   async function excel() {
     try { setError(""); await exportToXlsx({ columns, rows, sheetName: "Employees", fileName: "employees" }); }
     catch (cause) { console.error("Could not export employees:", cause); setError("SERVER_ERROR"); }
@@ -66,6 +69,11 @@ export function EmployeesPage() {
     catch (cause) { console.error("Could not print employees:", cause); setError("SERVER_ERROR"); }
   }
   return <section>
+    {action && <EmployeeActionDialog id={action.id} action={action.type} onClose={() => setAction(null)} onDone={() => {
+      setEmployees((current) => current.map((item) => item.id === action.id
+        ? { ...item, approvalStatus: action.type === "approve" ? "APPROVED" : "REJECTED" } : item));
+      setAction(null);
+    }} />}
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t("Employees", "الموظفون")}</h1>
       <div className="flex flex-wrap gap-2">
@@ -91,14 +99,19 @@ export function EmployeesPage() {
       <thead><tr>{[t("Photo", "الصورة"), ...columns.map((col) => col.header), ""].map((heading, index) => <th className="p-3 text-start" key={index}>{heading}</th>)}</tr></thead>
       <tbody>{filtered.map((item, index) => <tr key={item.id} className="border-t border-border">
         <td className="p-3">{item.photoUrl && <Image src={item.photoUrl} width={45} height={58} alt={t("Employee photo", "صورة الموظف")} unoptimized />}</td>
-        {Object.values(rows[index]).map((value, i) => <td className="p-3" key={i}>{i >= 3 ? <span className="rounded border border-border px-2 py-1">{value.replaceAll("_", " ")}</span> : value}</td>)}
-        <td className="p-3"><Link className={buttonClass} href={`/employees/${item.id}/edit`}>{t("Edit", "تعديل")}</Link></td>
+        {Object.values(rows[index]).map((value, i) => <td className="p-3" key={i}>{i >= 3 ? <span className="rounded border border-border px-2 py-1">{value.replaceAll("_", " ")}</span> : i === 0 ? <Link className="underline hover:text-brand-gold" href={`/employees/${item.id}`}>{value}</Link> : value}</td>)}
+        <td className="p-3"><div className="flex flex-wrap gap-2"><Link className={buttonClass} href={`/employees/${item.id}`}>{t("Details", "التفاصيل")}</Link>
+          <Link className={buttonClass} href={`/employees/${item.id}/edit`}>{t("Edit", "تعديل")}</Link>
+          {item.approvalStatus === "PENDING_ADMIN_APPROVAL" && <>
+            <button type="button" className={buttonClass} onClick={() => setAction({ id: item.id, type: "approve" })}>{t("Approve", "موافقة")}</button>
+            <button type="button" className={buttonClass} onClick={() => setAction({ id: item.id, type: "reject" })}>{t("Reject", "رفض")}</button>
+          </>}</div></td>
       </tr>)}</tbody></table>
       {!filtered.length && <p className="p-4 text-muted">{t("No employees found.", "لا يوجد موظفون.")}</p>}
     </div>}
-    <PrintLayout title={t("Employee directory", "دليل الموظفين")} company={company}>
+    <div className="print-only"><PrintLayout title={t("Employee directory", "دليل الموظفين")} company={company}>
       <table className="w-full text-sm"><thead><tr>{columns.map((col) => <th key={col.key} className="p-2 text-start">{col.header}</th>)}</tr></thead>
         <tbody>{rows.map((row) => <tr key={row.code}>{Object.values(row).map((value, i) => <td className="border-t p-2" key={i}>{value}</td>)}</tr>)}</tbody></table>
-    </PrintLayout>
+    </PrintLayout></div>
   </section>;
 }

@@ -15,6 +15,23 @@ export const employeeSelect = {
 
 export type EmployeeRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeSelect }>;
 
+export const employeeDossierSelect = {
+  ...employeeSelect,
+  rejectionReason: true, submittedBy: true, approvedBy: true, approvedAt: true,
+  nationality: { select: { nameEn: true, nameAr: true } },
+  jobPosition: { select: { nameEn: true, nameAr: true } },
+  department: { select: { nameEn: true, nameAr: true } },
+  bank: { select: { nameEn: true, nameAr: true } },
+} satisfies Prisma.EmployeeSelect;
+
+export const salarySelect = {
+  basicSalary: true, housingAllowance: true, transportAllowance: true, otherAllowances: true, gosiApplicable: true,
+} satisfies Prisma.EmployeeSelect;
+
+export const adminDossierSelect = { ...employeeDossierSelect, ...salarySelect } satisfies Prisma.EmployeeSelect;
+export type EmployeeDossierRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeDossierSelect }>;
+export type AdminDossierRecord = Prisma.EmployeeGetPayload<{ select: typeof adminDossierSelect }>;
+
 export function parseEmployeeInput(body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
   const data = body as Record<string, unknown>;

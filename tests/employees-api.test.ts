@@ -19,7 +19,7 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(data ? { "Content-Type": "application/json" } : {}) },
     body: data ? JSON.stringify(data) : undefined, redirect: "manual",
   });
-  const safe = (value: unknown) => assert.doesNotMatch(JSON.stringify(value), /basicSalary|housingAllowance|transportAllowance|otherAllowances|gosiApplicable/i);
+  const safe = (value: unknown) => assert.doesNotMatch(JSON.stringify(value), /basicSalary|housingAllowance|transportAllowance|otherAllowances|gosiApplicable|grossSalary/i);
   try {
     let company = await prisma.company.findFirst();
     if (!company) {
@@ -79,6 +79,16 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
       jobPositionId: position.id, nameEn: "Other", nameAr: "آخر", phone: "0", submittedBy: admin.user.id } });
     employees.push(forbidden.id);
     assert.equal((await call(`/api/employees/${forbidden.id}`, "GET", manager.cookie)).status, 403);
+    const salary = { basicSalary: "1000.25", housingAllowance: "200.20", transportAllowance: "50.05", otherAllowances: "0.50", gosiApplicable: true };
+    for (const action of ["approve", "reject", "salary"]) {
+      const method = action === "salary" ? "PATCH" : "POST";
+      assert.equal((await call(`/api/employees/${employee.id}/${action}`, method, manager.cookie,
+        action === "reject" ? { rejectionReason: "No" } : salary)).status, 403);
+    }
+    assert.equal((await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, { ...salary, basicSalary: "-1" })).status, 400);
+    assert.equal((await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, { ...salary, basicSalary: "0.001" })).status, 400);
+    assert.equal((await call(`/api/employees/${forbidden.id}/reject`, "POST", admin.cookie, { rejectionReason: "  " })).status, 400);
+    assert.equal((await call(`/api/employees/${employee.id}/salary`, "PATCH", admin.cookie, salary)).status, 409);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { shopId: String(shops[1]) })).status, 403);
     const patch = await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { careOfPhone: "123", basicSalary: "1", approvalStatus: "APPROVED" });
     assert.equal(patch.status, 200); safe(await patch.json());
@@ -93,7 +103,40 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal(image.status, 200);
     const metadata = await sharp(Buffer.from(await image.arrayBuffer())).metadata();
     assert.equal(metadata.width, 700); assert.equal(metadata.height, 900);
-    await prisma.employee.update({ where: { id: BigInt(employee.id) }, data: { approvalStatus: "APPROVED" } });
+    const approved = await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, salary);
+    assert.equal(approved.status, 200);
+    const adminDossier = await call(`/api/employees/${employee.id}`, "GET", admin.cookie);
+    assert.equal(adminDossier.status, 200);
+    const dossier = await adminDossier.json();
+    assert.equal(dossier.grossSalary, "1251.00");
+    assert.equal(dossier.nationality.nameEn, nationality.nameEn);
+    assert.equal(dossier.jobPosition.nameEn, position.nameEn);
+    assert.equal(dossier.submitterName, manager.user.fullName);
+    assert.equal(dossier.approverName, admin.user.fullName);
+    assert.equal(dossier.shop.company.companySlot, company.companySlot);
+    const managerDossier = await call(`/api/employees/${employee.id}`, "GET", manager.cookie);
+    assert.equal(managerDossier.status, 200); safe(await managerDossier.json());
+    const updatedSalary = { ...salary, basicSalary: "1100.25", gosiApplicable: false };
+    assert.equal((await call(`/api/employees/${employee.id}/salary`, "PATCH", admin.cookie, updatedSalary)).status, 200);
+    assert.equal((await (await call(`/api/employees/${employee.id}`, "GET", admin.cookie)).json()).grossSalary, "1351.00");
+    assert.equal((await call(`/api/employees/${forbidden.id}/reject`, "POST", admin.cookie, { rejectionReason: "Incomplete documents" })).status, 200);
+    const rejected = await prisma.employee.findUniqueOrThrow({ where: { id: forbidden.id }, select: { approvalStatus: true, rejectionReason: true, approvedBy: true, approvedAt: true } });
+    assert.equal(rejected.approvalStatus, "REJECTED"); assert.equal(rejected.rejectionReason, "Incomplete documents");
+    assert.equal(rejected.approvedBy, admin.user.id); assert.ok(rejected.approvedAt);
+    assert.equal((await call(`/api/employees/${forbidden.id}/approve`, "POST", admin.cookie, salary)).status, 409);
+    const logs = await prisma.auditLog.findMany({ where: { tableName: "employees", recordId: { in: employees }, userId: admin.user.id }, orderBy: { id: "asc" } });
+    assert.deepEqual(logs.map((log) => log.action), ["EMPLOYEE_APPROVED", "SALARY_UPDATED", "EMPLOYEE_REJECTED"]);
+    assert.equal((logs[1].oldValuesJson as { basicSalary: string }).basicSalary, "1000.25");
+    assert.equal((logs[1].newValuesJson as { basicSalary: string }).basicSalary, "1100.25");
+    const competing = await prisma.employee.create({ data: { empCode: `R${suffix}`, shopId: shops[0], nationalityId: nationality.id,
+      jobPositionId: position.id, nameEn: "Concurrent", nameAr: "اختبار", phone: "0", submittedBy: manager.user.id } });
+    employees.push(competing.id);
+    const race = await Promise.all([
+      call(`/api/employees/${competing.id}/approve`, "POST", admin.cookie, salary),
+      call(`/api/employees/${competing.id}/reject`, "POST", admin.cookie, { rejectionReason: "Review" }),
+    ]);
+    assert.deepEqual(race.map((response) => response.status).sort(), [200, 409]);
+    assert.equal(await prisma.auditLog.count({ where: { tableName: "employees", recordId: competing.id, userId: admin.user.id } }), 1);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { phone: "1" })).status, 403);
     const retry = new FormData(); retry.append("employeeId", employee.id); retry.append("field", "photoUrl");
     retry.append("file", new Blob([new Uint8Array(raw)], { type: "image/webp" }), "photo.webp");
@@ -101,6 +144,7 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     await prisma.userShopAssignment.deleteMany({ where: { userId: manager.user.id, shopId: shops[0] } });
     assert.equal((await call(uploaded.photoUrl, "GET", manager.cookie)).status, 404);
   } finally {
+    if (employees.length && users.length) await prisma.auditLog.deleteMany({ where: { tableName: "employees", recordId: { in: employees }, userId: { in: users } } });
     if (shops.length) await prisma.employee.deleteMany({ where: { shopId: { in: shops }, submittedBy: { in: users } } });
     for (const url of images) await removeImage(url);
     if (users.length) await prisma.userShopAssignment.deleteMany({ where: { userId: { in: users } } });

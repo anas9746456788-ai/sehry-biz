@@ -1,7 +1,11 @@
-import type { EmployeeRecord } from "@/lib/employees";
+import type { AdminDossierRecord, EmployeeDossierRecord, EmployeeRecord } from "@/lib/employees";
 import type { JsonSafe } from "@/lib/serialize";
 
 export type Employee = JsonSafe<EmployeeRecord>;
+type DossierNames = { submitterName: string | null; approverName: string | null };
+export type EmployeeDossier = JsonSafe<EmployeeDossierRecord> & DossierNames;
+export type AdminDossier = JsonSafe<AdminDossierRecord> & DossierNames & { grossSalary: string };
+export type SalaryValues = Pick<AdminDossier, "basicSalary" | "housingAllowance" | "transportAllowance" | "otherAllowances" | "gosiApplicable">;
 export type Option = { id: string; nameEn: string; nameAr: string; isActive?: boolean };
 export type EmployeeOptions = {
   shops: (Option & { shopCode: string; company: { companySlot: number; nameEn: string; nameAr: string } })[];
@@ -14,6 +18,15 @@ export const documentFields = [
   { field: "passportImgUrl", en: "Passport bio page", ar: "صفحة بيانات الجواز", width: 1476, height: 1039 },
 ] as const;
 export type DocumentField = typeof documentFields[number]["field"];
+
+export function employeeStatus(value: string, ar: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    PENDING_ADMIN_APPROVAL: ["Pending admin approval", "بانتظار موافقة المسؤول"],
+    APPROVED: ["Approved", "معتمد"], REJECTED: ["Rejected", "مرفوض"],
+    ACTIVE: ["Active", "نشط"], INACTIVE: ["Inactive", "غير نشط"], TERMINATED: ["Terminated", "منتهية"],
+  };
+  return labels[value]?.[ar ? 1 : 0] ?? value.replaceAll("_", " ");
+}
 
 export function employeeMessage(code: string, ar: boolean): string {
   const messages: Record<string, [string, string]> = {
@@ -28,6 +41,9 @@ export function employeeMessage(code: string, ar: boolean): string {
     FILE_TOO_LARGE: ["The image must be no larger than 5 MB.", "يجب ألا يتجاوز حجم الصورة 5 ميجابايت."],
     UPLOAD_FAILED: ["Employee saved, but a document upload failed. Retry the form.", "تم حفظ الموظف، لكن تحميل مستند فشل. أعد المحاولة."],
     CONCURRENT_UPDATE: ["Another update occurred. Reload and retry.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
+    INVALID_APPROVAL_STATE: ["The employee's approval status changed. Reload and retry.", "تغيرت حالة موافقة الموظف. أعد التحميل وحاول مجددًا."],
+    INVALID_SALARY: ["Enter non-negative amounts with at most two decimal places.", "أدخل مبالغ غير سالبة بمنزلتين عشريتين كحد أقصى."],
+    INVALID_REJECTION_REASON: ["Enter a rejection reason.", "أدخل سبب الرفض."],
     SERVER_ERROR: ["The request failed. Please try again.", "فشل الطلب. حاول مرة أخرى."],
   };
   return (messages[code] ?? messages.SERVER_ERROR)[ar ? 1 : 0];

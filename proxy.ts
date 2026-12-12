@@ -9,7 +9,8 @@ export async function proxy(request: NextRequest) {
   if (!session) return NextResponse.redirect(new URL("/login", request.url));
   if (session.role === "SHOP_MANAGER" &&
       (request.nextUrl.pathname === "/employees" || request.nextUrl.pathname.startsWith("/employees/")) &&
-      request.nextUrl.pathname !== "/employees/new") return NextResponse.redirect(new URL("/", request.url));
+      request.nextUrl.pathname !== "/employees/new" &&
+      !/^\/employees\/[1-9]\d{0,18}$/.test(request.nextUrl.pathname)) return NextResponse.redirect(new URL("/", request.url));
   if ((request.nextUrl.pathname === "/users" || request.nextUrl.pathname.startsWith("/users/") ||
        request.nextUrl.pathname === "/companies" || request.nextUrl.pathname.startsWith("/companies/") ||
        request.nextUrl.pathname === "/settings/lookups" || request.nextUrl.pathname.startsWith("/settings/lookups/") ||

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, parseId, requireAuth } from "@/lib/auth";
-import { assertEmployeeShop, employeeError, employeeSelect, parseEmployeeInput } from "@/lib/employees";
+import { adminDossierSelect, assertEmployeeShop, employeeDossierSelect, employeeError, employeeSelect, parseEmployeeInput } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
 
@@ -17,10 +17,21 @@ export async function GET(_request: Request, context: Context) {
   await connection();
   try {
     const user = await requireAuth();
-    const employee = await prisma.employee.findUnique({ where: { id: await target(context) }, select: employeeSelect });
+    const id = await target(context);
+    const adminEmployee = user.role === "FULL_ACCESS_ADMIN"
+      ? await prisma.employee.findUnique({ where: { id }, select: adminDossierSelect })
+      : null;
+    const employee = adminEmployee ?? await prisma.employee.findUnique({ where: { id }, select: employeeDossierSelect });
     if (!employee) throw new ApiError(404, "NOT_FOUND");
     if (user.role === "SHOP_MANAGER" && !(await getAuthorizedShopIds(BigInt(user.id))).includes(employee.shopId)) throw new ApiError(403, "ACCESS_DENIED");
-    return jsonResponse(employee, { headers: { "Cache-Control": "no-store" } });
+    const users = await prisma.user.findMany({ where: { id: { in: [employee.submittedBy, ...(employee.approvedBy ? [employee.approvedBy] : [])] } },
+      select: { id: true, fullName: true } });
+    const names = { submitterName: users.find((item) => item.id === employee.submittedBy)?.fullName ?? null,
+      approverName: users.find((item) => item.id === employee.approvedBy)?.fullName ?? null };
+    const grossSalary = adminEmployee
+      ? adminEmployee.basicSalary.plus(adminEmployee.housingAllowance).plus(adminEmployee.transportAllowance).plus(adminEmployee.otherAllowances).toFixed(2)
+      : undefined;
+    return jsonResponse({ ...employee, ...names, ...(grossSalary === undefined ? {} : { grossSalary }) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return employeeError(error); }
 }
 
