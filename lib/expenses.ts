@@ -5,7 +5,7 @@ import { assertSalesShop, salesDate, salesId } from "@/lib/sales";
 import { serializeForJson } from "@/lib/serialize";
 
 export const expenseSelect = {
-  id: true, expenseCode: true, companyId: true, shopId: true, categoryId: true, expenseDate: true,
+  id: true, expenseCode: true, companyId: true, shopId: true, categoryId: true, empId: true, vehicleId: true, expenseDate: true,
   refNo: true, receiptUrl: true, amountExclVat: true, vatAmount: true, totalAmount: true,
   paymentMethod: true, paidBy: true, remarks: true, isLocked: true, createdAt: true,
   company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } },
@@ -31,15 +31,25 @@ export function parseExpense(body: unknown) {
     if (typeof value !== "string" || value.trim().length > max) throw new ApiError(400, "INVALID_INPUT");
     return value.trim() || null;
   }
+  function optionalId(key: string) {
+    const value = b[key];
+    if (value === undefined) return undefined;
+    if (value === null || value === "") return null;
+    if (typeof value !== "string") throw new ApiError(400, "INVALID_INPUT");
+    return salesId(value);
+  }
   let totals;
   try { totals = calculateExpense(b.amount, b.basis, b.taxable); }
   catch (error) { if (error instanceof Error && error.message === "INVALID_BILL_AMOUNT") throw new ApiError(400, "INVALID_AMOUNT"); throw error; }
   return { shopId: b.shopId ? salesId(b.shopId) : null, companyId: b.companyId ? salesId(b.companyId) : null,
-    categoryId: salesId(b.categoryId), expenseDate: salesDate(b.expenseDate), paymentMethod: b.paymentMethod,
+    categoryId: salesId(b.categoryId), empId: optionalId("empId"), vehicleId: optionalId("vehicleId"),
+    expenseDate: salesDate(b.expenseDate), paymentMethod: b.paymentMethod,
     refNo: optional("refNo", 80), paidBy: optional("paidBy", 120), remarks: optional("remarks", 2000), totals };
 }
-export async function expenseData(tx: Prisma.TransactionClient, input: ReturnType<typeof parseExpense>, userId: bigint, manager: boolean) {
+export async function expenseData(tx: Prisma.TransactionClient, input: ReturnType<typeof parseExpense>, userId: bigint, manager: boolean,
+  old?: Pick<ExpenseRecord, "companyId" | "empId" | "vehicleId">) {
   if (manager && !input.shopId) throw new ApiError(403, "ACCESS_DENIED");
+  if (manager && (input.empId !== undefined || input.vehicleId !== undefined)) throw new ApiError(403, "ACCESS_DENIED");
   let companyId = input.companyId;
   if (input.shopId) {
     const shop = await assertSalesShop(tx, input.shopId, userId, manager);
@@ -49,8 +59,21 @@ export async function expenseData(tx: Prisma.TransactionClient, input: ReturnTyp
   }
   if (!companyId || !await tx.company.findUnique({ where: { id: companyId }, select: { id: true } })) throw new ApiError(400, "INVALID_COMPANY");
   if (!await tx.expenseCategory.findFirst({ where: { id: input.categoryId, isActive: true }, select: { id: true } })) throw new ApiError(400, "INVALID_CATEGORY");
+  const empId = input.empId === undefined ? old?.empId ?? null : input.empId;
+  const vehicleId = input.vehicleId === undefined ? old?.vehicleId ?? null : input.vehicleId;
+  if (empId && (old?.empId !== empId || old.companyId !== companyId)) {
+    await tx.$queryRaw`SELECT id FROM employees WHERE id = ${empId} FOR SHARE`;
+    const employee = await tx.employee.findUnique({ where: { id: empId }, select: { shop: { select: { companyId: true } } } });
+    if (!employee || employee.shop.companyId !== companyId) throw new ApiError(400, "INVALID_EMPLOYEE");
+  }
+  if (vehicleId && (old?.vehicleId !== vehicleId || old.companyId !== companyId)) {
+    await tx.$queryRaw`SELECT id FROM vehicles WHERE id = ${vehicleId} FOR SHARE`;
+    const vehicle = await tx.vehicle.findUnique({ where: { id: vehicleId }, select: { companyId: true } });
+    if (!vehicle || vehicle.companyId !== companyId) throw new ApiError(400, "INVALID_VEHICLE");
+  }
   return { companyId, shopId: input.shopId, categoryId: input.categoryId, expenseDate: input.expenseDate, paymentMethod: input.paymentMethod,
-    refNo: input.refNo, paidBy: input.paidBy, remarks: input.remarks, amountExclVat: input.totals.net, vatAmount: input.totals.tax, totalAmount: input.totals.gross };
+    empId, vehicleId, refNo: input.refNo, paidBy: input.paidBy, remarks: input.remarks,
+    amountExclVat: input.totals.net, vatAmount: input.totals.tax, totalAmount: input.totals.gross };
 }
 export async function nextExpenseCode(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`LOCK TABLE company_expenses IN SHARE ROW EXCLUSIVE MODE`;

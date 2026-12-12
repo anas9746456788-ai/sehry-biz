@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { apiError, ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, requireAdmin, requireAuth } from "@/lib/auth";
 import { auditExpense, expenseData, expenseSelect, managerExpense, parseExpense } from "@/lib/expenses";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -14,7 +14,12 @@ export async function GET(_request: Request, context: Context) {
     const user = await requireAuth(), manager = user.role === "SHOP_MANAGER", id = salesId((await context.params).id);
     const row = await prisma.companyExpense.findFirst({ where: { id, ...(manager ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}) }, select: expenseSelect });
     if (!row) throw new ApiError(404, "NOT_FOUND");
-    return jsonResponse(manager ? managerExpense(row) : row, { headers: { "Cache-Control": "no-store" } });
+    if (manager) return jsonResponse(managerExpense(row), { headers: { "Cache-Control": "no-store" } });
+    const [employee, vehicle] = await Promise.all([
+      row.empId ? prisma.employee.findUnique({ where: { id: row.empId }, select: { empCode: true, nameEn: true, nameAr: true } }) : null,
+      row.vehicleId ? prisma.vehicle.findUnique({ where: { id: row.vehicleId }, select: { vehicleCode: true, numberPlateEn: true, numberPlateAr: true } }) : null,
+    ]);
+    return jsonResponse({ ...row, employee, vehicle }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiError(error); }
 }
 export async function PATCH(request: Request, context: Context) {
@@ -32,7 +37,7 @@ export async function PATCH(request: Request, context: Context) {
       if (!old) throw new ApiError(404, "NOT_FOUND");
       if (manager) { if (!old.shopId) throw new ApiError(403, "ACCESS_DENIED"); await assertSalesShop(tx, old.shopId, BigInt(user.id), true); }
       if (old.isLocked) throw new ApiError(409, "EXPENSE_LOCKED");
-      const data = input ? await expenseData(tx, input, BigInt(user.id), manager) : { isLocked: true };
+      const data = input ? await expenseData(tx, input, BigInt(user.id), manager, old) : { isLocked: true };
       const result = await tx.companyExpense.update({ where: { id }, data, select: expenseSelect });
       await auditExpense(tx, BigInt(user.id), locking ? "EXPENSE_LOCKED" : "EXPENSE_UPDATED", result, old); return result;
     });
@@ -42,8 +47,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAuth();
-    if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    const user = await requireAdmin();
     const id = salesId((await context.params).id);
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM company_expenses WHERE id = ${id} FOR UPDATE`;

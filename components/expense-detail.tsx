@@ -11,14 +11,19 @@ import type { ExpenseRecord } from "@/lib/expenses";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import type { JsonSafe } from "@/lib/serialize";
 
+type ExpenseDetailRecord = JsonSafe<ExpenseRecord> & {
+  employee: { empCode: string; nameEn: string; nameAr: string } | null;
+  vehicle: { vehicleCode: string; numberPlateEn: string; numberPlateAr: string } | null;
+};
+
 export function ExpenseDetail({ id }: { id: string }) {
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
-  const [row, setRow] = useState<JsonSafe<ExpenseRecord> | null>(null), [error, setError] = useState("");
+  const [row, setRow] = useState<ExpenseDetailRecord | null>(null), [error, setError] = useState("");
   const [pdfResult, setPdfResult] = useState<{ url: string; success: boolean } | null>(null);
   const pdfReady = useCallback((url: string, success: boolean) => setPdfResult({ url, success }), []);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/expenses/${id}`, { cache: "no-store", signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<JsonSafe<ExpenseRecord>>; })
+    fetch(`/api/expenses/${id}`, { cache: "no-store", signal: controller.signal }).then(async (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<ExpenseDetailRecord>; })
       .then(setRow).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
     return () => controller.abort();
   }, [id]);
@@ -31,6 +36,8 @@ export function ExpenseDetail({ id }: { id: string }) {
     [t("Company", "الشركة"), ar ? row.company.nameAr : row.company.nameEn],
     [t("Company VAT number", "الرقم الضريبي للشركة"), row.company.vatTrn], [t("Company CR number", "السجل التجاري للشركة"), row.company.crNumber],
     [t("Category", "التصنيف"), ar ? row.category.nameAr : row.category.nameEn],
+    [t("Employee", "الموظف"), row.employee ? `${row.employee.empCode} — ${ar ? row.employee.nameAr : row.employee.nameEn}` : row.empId ? t("Unavailable", "غير متاح") : "—"],
+    [t("Vehicle", "المركبة"), row.vehicle ? `${row.vehicle.vehicleCode} — ${ar ? row.vehicle.numberPlateAr : row.vehicle.numberPlateEn}` : row.vehicleId ? t("Unavailable", "غير متاح") : "—"],
     [t("Before VAT", "قبل الضريبة"), row.amountExclVat], [t("Input VAT", "ضريبة المدخلات"), row.vatAmount], [t("Total", "الإجمالي"), row.totalAmount],
     [t("Payment method", "طريقة الدفع"), payment[row.paymentMethod]?.[ar ? 1 : 0] ?? row.paymentMethod],
     [t("Reference", "المرجع"), row.refNo ?? "—"], [t("Paid by", "دفع بواسطة"), row.paidBy ?? "—"], [t("Remarks", "ملاحظات"), row.remarks ?? "—"],

@@ -19,6 +19,10 @@ type Category = { id: string; nameEn: string; nameAr: string };
 type Company = PrintCompany & { id: string; companySlot: number };
 type Account = { id: string; accountCode: string; nameEn: string; nameAr: string; isActive: boolean };
 type Options = { shops: Shop[]; categories: Category[]; companies: Company[] };
+type References = {
+  employees: { id: string; empCode: string; nameEn: string; nameAr: string; shop: { companyId: string } }[];
+  vehicles: { id: string; vehicleCode: string; numberPlateEn: string; numberPlateAr: string; companyId: string }[];
+};
 const payments: Record<string, [string, string]> = { CASH: ["Cash", "نقد"], CARD: ["Card", "بطاقة"], TRANSFER: ["Transfer", "تحويل"] };
 function today() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
 async function errorCode(response: Response) { const result = await response.json() as { error?: string }; return result.error ?? `HTTP_${response.status}`; }
@@ -55,12 +59,13 @@ function AddCategory({ onClose, onCreated }: { onClose: () => void; onCreated: (
     </form></div>, document.body);
 }
 
-function ExpenseForm({ options, setCategories, initial, defaultShop, manager, onSaved, onCancel }: {
-  options: Options; setCategories: (categories: Category[]) => void; initial?: Expense; defaultShop?: string; manager: boolean; onSaved: () => void; onCancel?: () => void;
+function ExpenseForm({ options, references, setCategories, initial, defaultShop, manager, onSaved, onCancel }: {
+  options: Options; references: References; setCategories: (categories: Category[]) => void; initial?: Expense; defaultShop?: string; manager: boolean; onSaved: () => void; onCancel?: () => void;
 }) {
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const [shopId, setShopId] = useState(initial ? initial.shopId ?? "" : defaultShop ?? (manager ? options.shops.find((s) => s.status === "ACTIVE")?.id ?? "" : ""));
   const [companyId, setCompanyId] = useState(initial?.companyId ?? ""), [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
+  const [empId, setEmpId] = useState(initial?.empId ?? ""), [vehicleId, setVehicleId] = useState(initial?.vehicleId ?? "");
   const [date, setDate] = useState(initial?.expenseDate.slice(0, 10) ?? today), [amount, setAmount] = useState(initial?.totalAmount ?? "");
   const [basis, setBasis] = useState<"NET" | "GROSS">("GROSS"), [taxable, setTaxable] = useState(initial ? Number(initial.vatAmount) > 0 : false);
   const [paymentMethod, setPayment] = useState(initial?.paymentMethod ?? "CASH"), [refNo, setRef] = useState(initial?.refNo ?? "");
@@ -75,7 +80,8 @@ function ExpenseForm({ options, setCategories, initial, defaultShop, manager, on
       let id = savedId;
       if (!id) {
         const response = await fetch(initial ? `/api/expenses/${initial.id}` : "/api/expenses", { method: initial ? "PATCH" : "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ shopId, companyId: manager ? "" : companyId, categoryId, expenseDate: date, amount, basis, taxable, paymentMethod, refNo, paidBy, remarks }) });
+          body: JSON.stringify({ shopId, companyId: manager ? "" : companyId, categoryId, expenseDate: date, amount, basis, taxable, paymentMethod, refNo, paidBy, remarks,
+            ...(manager ? {} : { empId, vehicleId }) }) });
         if (!response.ok) throw new Error(await errorCode(response));
         id = ((await response.json()) as Row).id; setSavedId(id);
       }
@@ -92,7 +98,7 @@ function ExpenseForm({ options, setCategories, initial, defaultShop, manager, on
     <h2 className="text-xl font-semibold">{initial ? t("Edit expense", "تعديل المصروف") : t("Add expense", "إضافة مصروف")}</h2>
     {error && <p role="alert" className="text-status-danger">{error.startsWith("UPLOAD:") ? t("Expense saved; receipt failed. Retry upload.", "تم حفظ المصروف، لكن تعذر رفع الإيصال. أعد المحاولة.") : t("Could not save the expense. Check the details.", "تعذر حفظ المصروف. تحقق من البيانات.")}</p>}
     <fieldset disabled={saving || !!savedId} className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
-      {!manager && <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} required value={companyId} onChange={(e) => { setCompanyId(e.target.value); setShopId(""); }}>
+      {!manager && <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} required value={companyId} onChange={(e) => { setCompanyId(e.target.value); setShopId(""); setEmpId(""); setVehicleId(""); }}>
         <option value="">{t("Select", "اختر")}</option>{options.companies.map((c) => <option key={c.id} value={c.id}>VAT {c.companySlot} — {ar ? c.nameAr : c.nameEn}</option>)}</select></label>}
       <label>{t("Shop", "الفرع")}<select className={inputClass} required={manager} value={shopId} onChange={(e) => setShopId(e.target.value)}>
         <option value="">{manager ? t("Select shop", "اختر الفرع") : t("Company overhead", "مصروف الشركة")}</option>
@@ -100,6 +106,16 @@ function ExpenseForm({ options, setCategories, initial, defaultShop, manager, on
       <div><label htmlFor="expense-category">{t("Category", "التصنيف")}</label><div className="flex items-end gap-2"><select id="expense-category" className={inputClass} required value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
         <option value="">{t("Select", "اختر")}</option>{options.categories.map((c) => <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>)}</select>
         {!manager && <button type="button" className={`${buttonClass} shrink-0`} onClick={() => setAdding(true)}>+ {t("Add", "إضافة")}</button>}</div></div>
+      {!manager && <><label>{t("Employee", "الموظف")}<select className={inputClass} value={empId} onChange={(e) => setEmpId(e.target.value)}>
+        <option value="">{t("None", "بدون")}</option>
+        {empId && !references.employees.some((employee) => employee.id === empId) && <option value={empId}>{t("Unavailable employee", "الموظف غير متاح")}</option>}
+        {references.employees.filter((employee) => employee.shop.companyId === companyId || employee.id === empId).map((employee) =>
+          <option key={employee.id} value={employee.id}>{employee.empCode} — {ar ? employee.nameAr : employee.nameEn}</option>)}</select></label>
+      <label>{t("Vehicle", "المركبة")}<select className={inputClass} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+        <option value="">{t("None", "بدون")}</option>
+        {vehicleId && !references.vehicles.some((vehicle) => vehicle.id === vehicleId) && <option value={vehicleId}>{t("Unavailable vehicle", "المركبة غير متاحة")}</option>}
+        {references.vehicles.filter((vehicle) => vehicle.companyId === companyId || vehicle.id === vehicleId).map((vehicle) =>
+          <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicleCode} — {ar ? vehicle.numberPlateAr : vehicle.numberPlateEn}</option>)}</select></label></>}
       <label>{t("Expense date", "تاريخ المصروف")}<input type="date" className={inputClass} required value={date} onChange={(e) => setDate(e.target.value)} /></label>
       <label>{t("Amount basis", "أساس المبلغ")}<select className={inputClass} value={basis} onChange={(e) => setBasis(e.target.value === "NET" ? "NET" : "GROSS")}><option value="GROSS">{t("Total including VAT", "الإجمالي شامل الضريبة")}</option><option value="NET">{t("Before VAT", "قبل الضريبة")}</option></select></label>
       <label>{t("Amount (SAR)", "المبلغ (ر.س)")}<input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -121,6 +137,7 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const { selectedShop } = useManagerDashboard();
   const [options, setOptions] = useState<Options>({ shops: [], categories: [], companies: [] });
+  const [references, setReferences] = useState<References | null>(null);
   const [rows, setRows] = useState<Row[]>([]), [summary, setSummary] = useState<{ count: number; net: string; tax: string; gross: string } | null>(null);
   const [scope, setScope] = useState("all"), [shopId, setShopId] = useState(""), [categoryId, setCategoryId] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
   const [status, setStatus] = useState(""), [paymentMethod, setPayment] = useState(""), [search, setSearch] = useState("");
@@ -131,6 +148,15 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
       .then(setOptions).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    if (manager) return;
+    const controller = new AbortController();
+    fetch("/api/expenses/references", { signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error(await errorCode(response));
+      setReferences(await response.json() as References);
+    }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error(cause); setError("load"); } });
+    return () => controller.abort();
+  }, [manager]);
   useEffect(() => {
     const controller = new AbortController(), q = manager ? new URLSearchParams({ recent: "1" }) : new URLSearchParams({ scope, shopId, categoryId, from, to, status, paymentMethod, search });
     fetch(`/api/expenses?${q}`, { signal: controller.signal, cache: "no-store" }).then(async (r) => { if (!r.ok) throw new Error(await errorCode(r)); return r.json() as Promise<{ rows: Row[]; summary: typeof summary }>; })
@@ -157,7 +183,7 @@ export function ExpensesPage({ manager }: { manager: boolean }) {
     {!manager && <div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => setEditing("new")}>{t("Add expense", "إضافة مصروف")}</button><button className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>
       <button className={buttonClass} onClick={() => void exportToXlsx({ columns, rows: data, fileName: "expenses", sheetName: "Expenses" }).catch((cause) => { console.error(cause); setError("export"); })}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
     {error && <p role="alert" className="text-status-danger">{t("Could not complete the request.", "تعذر إكمال العملية.")}</p>}
-    {editing && (!manager || options.shops.length > 0) && <ExpenseForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id} options={options} setCategories={(categories) => setOptions((current) => ({ ...current, categories }))} manager={manager}
+    {editing && (manager ? options.shops.length > 0 : references !== null) && <ExpenseForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id} options={options} references={references ?? { employees: [], vehicles: [] }} setCategories={(categories) => setOptions((current) => ({ ...current, categories }))} manager={manager}
       initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined} onSaved={() => { setEditing(manager ? "new" : null); setRevision((n) => n + 1); }} onCancel={manager ? undefined : () => setEditing(null)} />}
     {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" onClick={() => { setScope(item); setShopId(""); }} className={`rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : `VAT ${item === "slot1" ? 1 : 2}`}</button>)}</div>
       {summary && <div className="mb-4 grid gap-2 sm:grid-cols-4">{[[t("Expenses", "المصروفات"), String(summary.count)], [t("Before VAT", "قبل الضريبة"), `${summary.net} SAR`], [t("Input VAT", "ضريبة المدخلات"), `${summary.tax} SAR`], [t("Total", "الإجمالي"), `${summary.gross} SAR`]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3">{label}<p className="font-bold">{amount}</p></div>)}</div>}</>}
