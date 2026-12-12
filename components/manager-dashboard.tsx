@@ -1,0 +1,44 @@
+"use client";
+
+import { useState } from "react";
+import { useLanguage, useManagerDashboard } from "@/components/app-shell";
+
+const actions = [
+  { en: "Daily Sales", ar: "المبيعات اليومية", step: 13 },
+  { en: "Add Bill", ar: "إضافة فاتورة", step: 14 },
+  { en: "Expenses", ar: "المصروفات", step: 16 },
+  { en: "Add Employee (No Salary)", ar: "إضافة موظف", step: 9 },
+  { en: "Salary Advance", ar: "سلفة راتب", step: 18 },
+  { en: "Transfer / Status", ar: "نقل / حالة الموظف", step: 11 },
+] as const;
+
+export function ManagerDashboard() {
+  const { language } = useLanguage();
+  const ar = language === "ar";
+  const { selectedShop, loading, error } = useManagerDashboard();
+  const [selected, setSelected] = useState<number | null>(null);
+  return <section className="mx-auto max-w-4xl">
+    <h1 className="mb-4 text-2xl font-bold">{ar ? "عمليات الفرع" : "Shop operations"}</h1>
+    {loading && <p className="mb-4 text-muted">{ar ? "جارٍ تحميل الفروع..." : "Loading assigned shops..."}</p>}
+    {error && <p role="alert" className="mb-4 text-status-danger">{ar ? "تعذر تحميل الفروع. أعد تحميل الصفحة." : "Could not load assigned shops. Reload the page."}</p>}
+    {!loading && !error && !selectedShop && <p className="mb-4 rounded-lg border border-status-warning p-4 text-status-warning">
+      {ar ? "لا يوجد فرع نشط معين لك. اطلب من المسؤول تعيين فرع." : "No active shop is assigned to you. Ask an administrator to assign a shop."}
+    </p>}
+    {selectedShop && <p className="mb-4 text-sm text-muted">
+      {ar ? selectedShop.company.nameAr : selectedShop.company.nameEn}
+    </p>}
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {actions.map((action, index) => <button key={action.en} type="button" disabled={!selectedShop || loading || error}
+        aria-expanded={selected === index} onClick={() => setSelected(selected === index ? null : index)}
+        className="min-h-28 rounded-xl border border-brand-gold bg-surface p-4 text-center text-base font-semibold text-foreground hover:bg-brand-gold hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-not-allowed disabled:opacity-50">
+        {ar ? action.ar : action.en}
+      </button>)}
+    </div>
+    {selected !== null && selectedShop && <div role="status" className="mt-4 rounded-xl border border-brand-gold bg-surface p-4">
+      <p className="font-semibold">{ar ? actions[selected].ar : actions[selected].en}</p>
+      <p className="mt-1 text-sm text-muted">{ar
+        ? `ستتوفر هذه العملية في الخطوة ${actions[selected].step}.`
+        : `This action will be available in Step ${actions[selected].step}.`}</p>
+    </div>}
+  </section>;
+}

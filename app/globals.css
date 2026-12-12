@@ -13,6 +13,8 @@
   --brand-gold-highlight: #e0b85c;
   --status-success: #047857;
   --status-warning: #b45309;
+  --status-expiry-orange: #c2410c;
+  --status-expiry-yellow: #a16207;
   --status-danger: #b91c1c;
 }
 
@@ -29,6 +31,8 @@
   --brand-gold-highlight: #e0b85c;
   --status-success: #34d399;
   --status-warning: #fbbf24;
+  --status-expiry-orange: #fb923c;
+  --status-expiry-yellow: #fde047;
   --status-danger: #f87171;
 }
 
@@ -44,6 +48,8 @@
   --color-brand-gold-highlight: var(--brand-gold-highlight);
   --color-status-success: var(--status-success);
   --color-status-warning: var(--status-warning);
+  --color-status-expiry-orange: var(--status-expiry-orange);
+  --color-status-expiry-yellow: var(--status-expiry-yellow);
   --color-status-danger: var(--status-danger);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);

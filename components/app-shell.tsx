@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth";
+import type { ManagerShop } from "@/lib/dashboard-types";
 
 export type AppLanguage = "en" | "ar";
 type AppTheme = "light" | "dark";
@@ -15,6 +16,8 @@ type LanguageContextValue = {
 };
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
+type ManagerContextValue = { shops: ManagerShop[]; selectedShop: ManagerShop | null; loading: boolean; error: boolean };
+const ManagerContext = createContext<ManagerContextValue | null>(null);
 
 export function useLanguage(): LanguageContextValue {
   const context = useContext(LanguageContext);
@@ -26,13 +29,22 @@ export function useLanguage(): LanguageContextValue {
   return context;
 }
 
+export function useManagerDashboard(): ManagerContextValue {
+  const context = useContext(ManagerContext);
+  if (!context) throw new Error("useManagerDashboard must be used within the Shehry_Biz app shell.");
+  return context;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [language, setLanguage] = useState<AppLanguage>("en");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [logoutError, setLogoutError] = useState(false);
+  const [managerData, setManagerData] = useState<{ userId: string; shops: ManagerShop[]; error: boolean } | null>(null);
+  const [selectedShopId, setSelectedShopId] = useState("");
   const initializedUser = useRef<string | null>(null);
+  const managerId = user?.role === "SHOP_MANAGER" ? user.id : null;
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -62,6 +74,26 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [pathname]);
 
+  useEffect(() => {
+    if (!managerId) return;
+    const controller = new AbortController();
+    const userId = managerId;
+    fetch("/api/dashboard/manager", { cache: "no-store", signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error(`Manager dashboard request failed (${response.status}).`);
+      return response.json() as Promise<{ shops: ManagerShop[] }>;
+    }).then(({ shops }) => {
+      if (controller.signal.aborted) return;
+      setManagerData({ userId, shops, error: false });
+      setSelectedShopId((previous) => shops.some((shop) => shop.id === previous) ? previous : shops[0]?.id ?? "");
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        console.error("Unable to load assigned shops:", error);
+        setManagerData({ userId, shops: [], error: true });
+      }
+    });
+    return () => controller.abort();
+  }, [managerId, pathname]);
+
   async function logout() {
     setLogoutError(false);
     try {
@@ -89,8 +121,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
+  const manager = user?.role === "SHOP_MANAGER" && managerData?.userId === user.id ? managerData : null;
+  const shops = manager?.shops ?? [];
+  const selectedShop = shops.find((shop) => shop.id === selectedShopId) ?? shops[0] ?? null;
+
   return (
     <LanguageContext.Provider value={{ language, setLanguage }}>
+      <ManagerContext.Provider value={{ shops, selectedShop, loading: !manager, error: manager?.error ?? false }}>
       <div className="flex min-h-screen flex-col">
         <header className="border-b border-brand-gold/40 bg-brand-navy text-white">
           <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
@@ -101,15 +138,28 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               Shehry_Biz
             </Link>
+            {user?.role === "SHOP_MANAGER" && selectedShop && (
+              shops.length > 1
+                ? <label className="text-sm text-brand-gold-highlight">
+                    {language === "ar" ? "الفرع المعين" : "Assigned shop"}
+                    <select className="ms-2 max-w-48 rounded border border-brand-gold/40 bg-brand-navy px-2 py-1 text-white"
+                      value={selectedShop.id} onChange={(event) => setSelectedShopId(event.target.value)}>
+                      {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {language === "ar" ? shop.nameAr : shop.nameEn}</option>)}
+                    </select>
+                  </label>
+                : <span className="rounded border border-brand-gold/40 px-2 py-1 text-sm text-brand-gold-highlight">
+                    {selectedShop.shopCode} — {language === "ar" ? selectedShop.nameAr : selectedShop.nameEn}
+                  </span>
+            )}
             <div className="flex items-center gap-3">
               {user && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span>{user.fullName}</span>
-                  <span className="rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight">
-                    {user.role === "FULL_ACCESS_ADMIN"
-                      ? (language === "ar" ? "مدير النظام" : "Admin")
-                      : (language === "ar" ? "مدير الفرع" : "Shop Manager")}
-                  </span>
+                  {user.role === "FULL_ACCESS_ADMIN" && <>
+                    <span>{user.fullName}</span>
+                    <span className="rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight">
+                      {language === "ar" ? "مدير النظام" : "Admin"}
+                    </span>
+                  </>}
                   <button type="button" onClick={logout} className="rounded px-2 py-1 hover:bg-brand-navy-hover">
                     {language === "ar" ? "تسجيل الخروج" : "Logout"}
                   </button>
@@ -212,6 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
+      </ManagerContext.Provider>
     </LanguageContext.Provider>
   );
 }
