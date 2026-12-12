@@ -7,6 +7,7 @@ import { serializePassportAddress } from "../lib/passport-address";
 import { nextEmployeeCode } from "../lib/employees";
 import { nextVehicleCode } from "../lib/vehicles";
 import { nextExpenseCode } from "../lib/expenses";
+import { seedDefaultSalesChannels } from "../lib/sales-channel-defaults";
 
 const prisma = new PrismaClient();
 const password = "Manager@1234";
@@ -36,6 +37,7 @@ async function main() {
     ]) {
       const company = await tx.company.upsert({ where: { companySlot: data.companySlot }, update: {}, create: data });
       if (company.status !== "ACTIVE") throw new Error(`Company slot ${data.companySlot} must be active.`);
+      await seedDefaultSalesChannels(tx, company.id);
       companies.push(company);
     }
 

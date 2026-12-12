@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
+import { seedDefaultSalesChannels } from '../lib/sales-channel-defaults';
 const prisma = new PrismaClient();
 
 async function main() {
@@ -35,6 +36,9 @@ async function main() {
     { accountCode: '1020', nameEn: 'Bank & POS Card Receivable', nameAr: 'البنك ومستحقات نقاط البيع', accountType: 'ASSET', isSystemAccount: true },
     { accountCode: '1030', nameEn: 'Input VAT Receivable (15%)', nameAr: 'ضريبة المدخلات المستردة 15%', accountType: 'ASSET', isSystemAccount: true },
     { accountCode: '1040', nameEn: 'Employee Advances Receivable', nameAr: 'سلف الموظفين', accountType: 'ASSET', isSystemAccount: true },
+    { accountCode: '1050', nameEn: 'COD Receivable', nameAr: 'ذمم الدفع عند الاستلام', accountType: 'ASSET', isSystemAccount: true },
+    { accountCode: '1060', nameEn: 'Delivery App Receivable', nameAr: 'ذمم تطبيقات التوصيل', accountType: 'ASSET', isSystemAccount: true },
+    { accountCode: '1070', nameEn: 'Corporate Credit Receivable', nameAr: 'ذمم العملاء الآجلة', accountType: 'ASSET', isSystemAccount: true },
     { accountCode: '2010', nameEn: 'Supplier Accounts Payable', nameAr: 'ذمم الموردين الدائنة', accountType: 'LIABILITY', isSystemAccount: true },
     { accountCode: '2020', nameEn: 'Output VAT Payable (15%)', nameAr: 'ضريبة المخرجات المستحقة 15%', accountType: 'LIABILITY', isSystemAccount: true },
     { accountCode: '2030', nameEn: 'Net Salaries Payable', nameAr: 'الرواتب المستحقة', accountType: 'LIABILITY', isSystemAccount: true },
@@ -43,11 +47,13 @@ async function main() {
     { accountCode: '4010', nameEn: 'POS Sales Revenue', nameAr: 'إيرادات المبيعات', accountType: 'REVENUE', isSystemAccount: true },
     { accountCode: '5010', nameEn: 'Purchases & COGS', nameAr: 'المشتريات وتكلفة البضاعة', accountType: 'COGS', isSystemAccount: true },
     { accountCode: '5020', nameEn: 'Bank Card MDR Charges', nameAr: 'عمولات مدى والبطاقات البنكية', accountType: 'COGS', isSystemAccount: true },
+    { accountCode: '5030', nameEn: 'Delivery Commission Expense', nameAr: 'مصروف عمولات التوصيل', accountType: 'COGS', isSystemAccount: true },
     { accountCode: '6010', nameEn: 'Salaries & Wages Expense', nameAr: 'مصروف الرواتب والأجور', accountType: 'EXPENSE', isSystemAccount: true },
     { accountCode: '6020', nameEn: 'Shop Rent Expense', nameAr: 'إيجارات الفروع', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6030', nameEn: 'Iqama & Government Fees', nameAr: 'رسوم الإقامات والرسوم الحكومية', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6040', nameEn: 'Electricity & Utilities', nameAr: 'الكهرباء والمرافق', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6050', nameEn: 'Vehicle Fuel & Maintenance', nameAr: 'وقود وصيانة المركبات', accountType: 'EXPENSE', isSystemAccount: false },
+    { accountCode: '6060', nameEn: 'Settlement Fee Adjustment', nameAr: 'تسويات رسوم التحصيل', accountType: 'EXPENSE', isSystemAccount: true },
   ];
 
   for (const acc of accounts) {
@@ -178,6 +184,12 @@ async function main() {
       create: { ...category, coaAccountId: account.id },
     });
   }
+
+  if (process.env.NODE_ENV !== 'production') {
+    const companies = await prisma.company.findMany({ select: { id: true } });
+    for (const company of companies) await seedDefaultSalesChannels(prisma, company.id);
+  }
 }
+
 
 main().finally(() => prisma.$disconnect());

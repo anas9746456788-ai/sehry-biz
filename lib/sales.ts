@@ -4,6 +4,12 @@ import { parseId } from "@/lib/auth";
 import { calculateSales, salesCardTypes, type SalesAmounts } from "@/lib/sales-calc";
 import { serializeForJson } from "@/lib/serialize";
 
+export const channelBreakdownSelect = {
+  id: true, salesChannelId: true, grossAmount: true, commissionRateSnapshot: true, commissionAmount: true, netReceivable: true,
+  settledAmount: true, settlementStatus: true, driverName: true, referenceNote: true,
+  salesChannel: { select: { nameEn: true, nameAr: true, channelType: true } },
+} satisfies Prisma.DailySaleChannelBreakdownSelect;
+
 export const salesSelect = {
   id: true, shopId: true, companyId: true, saleDate: true, cashAmt: true,
   madaGross: true, madaRatePct: true, visaGross: true, visaRatePct: true,
@@ -20,7 +26,10 @@ export function managerSale(sale: SaleRecord) {
     id: sale.id, shopId: sale.shopId, saleDate: sale.saleDate, cashAmt: sale.cashAmt,
     madaGross: sale.madaGross, visaGross: sale.visaGross, mcGross: sale.mcGross,
     amexGross: sale.amexGross, otherCardGross: sale.otherCardGross,
-    totalGross: sale.totalGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
+    totalGross: sale.totalGross, channelGross: sale.channelGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
+    channelBreakdowns: sale.channelBreakdowns.map((item) => ({ salesChannelId: item.salesChannelId, grossAmount: item.grossAmount,
+      driverName: item.driverName, referenceNote: item.referenceNote,
+      salesChannel: { nameEn: item.salesChannel.nameEn, nameAr: item.salesChannel.nameAr, channelType: item.salesChannel.channelType } })),
     shop: { shopCode: sale.shop.shopCode, nameEn: sale.shop.nameEn, nameAr: sale.shop.nameAr },
   };
 }
@@ -57,7 +66,30 @@ export function parseSale(body: unknown) {
     if (typeof amount !== "string") throw new ApiError(400, "INVALID_INPUT");
     parsed[type] = amount;
   }
-  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), cash: value.cash, cards: parsed };
+  if (value.channels !== undefined && (!Array.isArray(value.channels) || value.channels.length > 50)) throw new ApiError(400, "INVALID_INPUT");
+  const channels = ((value.channels as unknown[] | undefined) ?? []).map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new ApiError(400, "INVALID_INPUT");
+    const item = entry as Record<string, unknown>;
+    if (typeof item.channelId !== "string" || typeof item.amount !== "string" ||
+      (item.driverName !== undefined && item.driverName !== null && typeof item.driverName !== "string") ||
+      (item.referenceNote !== undefined && item.referenceNote !== null && typeof item.referenceNote !== "string")) throw new ApiError(400, "INVALID_INPUT");
+    const driverName = typeof item.driverName === "string" ? item.driverName.trim() : "";
+    const referenceNote = typeof item.referenceNote === "string" ? item.referenceNote.trim() : "";
+    if (driverName.length > 150 || referenceNote.length > 300) throw new ApiError(400, "INVALID_INPUT");
+    return { channelId: salesId(item.channelId), amount: item.amount, driverName: driverName || null, referenceNote: referenceNote || null };
+  });
+  if (new Set(channels.map((item) => item.channelId.toString())).size !== channels.length) throw new ApiError(400, "INVALID_INPUT");
+  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), cash: value.cash, cards: parsed, channels };
+}
+
+export type ActiveSalesChannel = { id: bigint; commissionPercent: Prisma.Decimal };
+
+export async function activeSalesChannels(tx: Prisma.TransactionClient, companyId: bigint) {
+  return tx.salesChannel.findMany({
+    where: { companyId, isActive: true },
+    select: { id: true, nameEn: true, nameAr: true, channelType: true, commissionPercent: true, settlementDays: true },
+    orderBy: [{ channelType: "asc" }, { nameEn: "asc" }],
+  });
 }
 
 export async function latestSalesRates(tx: Prisma.TransactionClient, companyId: bigint, date: Date) {
@@ -73,10 +105,11 @@ export async function latestSalesRates(tx: Prisma.TransactionClient, companyId: 
 
 export async function calculateSale(tx: Prisma.TransactionClient, companyId: bigint, sale: ReturnType<typeof parseSale>) {
   const rates = await latestSalesRates(tx, companyId, sale.saleDate);
-  return calculateSaleWithRates(sale, rates);
+  const channels = sale.channels.length ? await activeSalesChannels(tx, companyId) : [];
+  return calculateSaleWithRates(sale, rates, channels);
 }
 
-export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates: Awaited<ReturnType<typeof latestSalesRates>>) {
+export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates: Awaited<ReturnType<typeof latestSalesRates>>, activeChannels: ActiveSalesChannel[] = []) {
   const cards = {} as SalesAmounts["cards"];
   for (const type of salesCardTypes) {
     const rate = rates.find((entry) => entry.type === type);
@@ -88,7 +121,15 @@ export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates
     }
     cards[type] = { amount, ratePct: rate?.ratePct ?? "0", vatPct: "15" };
   }
-  const input = { cash: sale.cash, cards };
+  const channelLines = [];
+  for (const item of sale.channels) {
+    if (!/^\d{1,13}(?:\.\d{1,2})?$/.test(item.amount)) throw new ApiError(400, "INVALID_SALES_AMOUNT");
+    if (!new Prisma.Decimal(item.amount).greaterThan(0)) continue;
+    const channel = activeChannels.find((entry) => entry.id === item.channelId);
+    if (!channel) throw new ApiError(400, "CHANNEL_NOT_AVAILABLE");
+    channelLines.push({ ...item, commissionPct: channel.commissionPercent.toFixed(2) });
+  }
+  const input = { cash: sale.cash, cards, channels: channelLines.map((item) => ({ channelId: item.channelId.toString(), amount: item.amount, commissionPct: item.commissionPct })) };
   let calculated;
   try { calculated = calculateSales(input); }
   catch (error) {
@@ -96,9 +137,19 @@ export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates
     throw error;
   }
   const limit = new Prisma.Decimal("9999999999999.99");
-  if ([calculated.totalGross, calculated.outputVat, calculated.totalMdrFee, calculated.mdrInputVat, calculated.netSettlement]
+  if ([calculated.totalGross, calculated.outputVat, calculated.totalMdrFee, calculated.mdrInputVat, calculated.netSettlement, calculated.channelGross]
     .some((number) => new Prisma.Decimal(number).abs().greaterThan(limit))) throw new ApiError(400, "INVALID_SALES_AMOUNT");
-  return { ...sale, input, calculated };
+  const breakdowns = calculated.channels.map((line, index) => ({
+    salesChannelId: channelLines[index].channelId, grossAmount: line.gross, commissionRateSnapshot: line.commissionPct,
+    commissionAmount: line.commission, netReceivable: line.netReceivable,
+    driverName: channelLines[index].driverName, referenceNote: channelLines[index].referenceNote,
+  }));
+  return { ...sale, input, calculated, breakdowns };
+}
+
+export async function replaceChannelBreakdowns(tx: Prisma.TransactionClient, saleId: bigint, sale: Awaited<ReturnType<typeof calculateSale>>) {
+  await tx.dailySaleChannelBreakdown.deleteMany({ where: { dailySaleId: saleId } });
+  if (sale.breakdowns.length) await tx.dailySaleChannelBreakdown.createMany({ data: sale.breakdowns.map((item) => ({ ...item, dailySaleId: saleId })) });
 }
 
 export function saleData(sale: Awaited<ReturnType<typeof calculateSale>>) {
@@ -109,11 +160,14 @@ export function saleData(sale: Awaited<ReturnType<typeof calculateSale>>) {
     mcGross: c.MASTERCARD.amount, mcRatePct: c.MASTERCARD.ratePct, amexGross: c.AMEX.amount, amexRatePct: c.AMEX.ratePct,
     otherCardGross: c.OTHER.amount, otherRatePct: c.OTHER.ratePct, totalGross: totals.totalGross,
     outputVat: totals.outputVat, totalMdrFee: totals.totalMdrFee, mdrInputVat: totals.mdrInputVat, netSettlement: totals.netSettlement,
+    channelGross: totals.channelGross, channelCommission: totals.channelCommission,
   };
 }
 
 export function saleBreakdown(sale: SaleRecord) {
-  return calculateSales({ cash: sale.cashAmt.toFixed(2), cards: {
+  return calculateSales({ cash: sale.cashAmt.toFixed(2), channels: sale.channelBreakdowns.map((item) => ({
+    channelId: item.salesChannelId.toString(), amount: item.grossAmount.toFixed(2), commissionPct: item.commissionRateSnapshot.toFixed(2),
+  })), cards: {
     MADA: { amount: sale.madaGross.toFixed(2), ratePct: sale.madaRatePct.toFixed(3), vatPct: "15" },
     VISA: { amount: sale.visaGross.toFixed(2), ratePct: sale.visaRatePct.toFixed(3), vatPct: "15" },
     MASTERCARD: { amount: sale.mcGross.toFixed(2), ratePct: sale.mcRatePct.toFixed(3), vatPct: "15" },
@@ -143,7 +197,7 @@ export async function auditSale(tx: Prisma.TransactionClient, userId: bigint, ac
 
 export function salesError(error: unknown) {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-    return Response.json({ error: "DUPLICATE_SALE", message: { en: "A sale already exists for this shop and date.", ar: "توجد مبيعات لهذا الفرع في هذا التاريخ." } }, { status: 409 });
+    return Response.json({ error: "DUPLICATE_SALE", message: { en: "A sale already exists for this shop and date.", ar: "طھظˆط¬ط¯ ظ…ط¨ظٹط¹ط§طھ ظ„ظ‡ط°ط§ ط§ظ„ظپط±ط¹ ظپظٹ ظ‡ط°ط§ ط§ظ„طھط§ط±ظٹط®." } }, { status: 409 });
   }
   return apiError(error);
 }

@@ -7,7 +7,14 @@ export type SalesCardType = typeof salesCardTypes[number];
 export type SalesAmounts = {
   cash: string;
   cards: Record<SalesCardType, { amount: string; ratePct: string; vatPct: string }>;
+  channels?: { channelId: string; amount: string; commissionPct: string }[];
 };
+
+export function calculateChannelLine(grossValue: string, commissionPctValue: string) {
+  const gross = amount(grossValue), rate = percent(commissionPctValue, 2);
+  const commission = gross.times(rate).div(100).toDecimalPlaces(2);
+  return { gross: gross.toFixed(2), commissionPct: rate.toFixed(2), commission: commission.toFixed(2), netReceivable: gross.minus(commission).toFixed(2) };
+}
 
 function amount(value: string) {
   if (!/^\d{1,13}(?:\.\d{1,2})?$/.test(value)) throw new Error("INVALID_SALES_AMOUNT");
@@ -36,7 +43,10 @@ export function calculateSales(input: SalesAmounts) {
     return { type, gross: gross.toFixed(2), ratePct: rate.toFixed(3), vatPct: vatRate.toFixed(2),
       fee: fee.toFixed(2), vat: vat.toFixed(2), netSettlement: gross.minus(fee).minus(vat).toFixed(2) };
   });
-  const totalGross = cash.plus(cardGross);
+  const channels = (input.channels ?? []).map((item) => ({ channelId: item.channelId, ...calculateChannelLine(item.amount, item.commissionPct) }));
+  const channelGross = channels.reduce((sum, item) => sum.plus(item.gross), new Decimal(0));
+  const channelCommission = channels.reduce((sum, item) => sum.plus(item.commission), new Decimal(0));
+  const totalGross = cash.plus(cardGross).plus(channelGross);
   const outputVat = totalGross.times(15).div(115).toDecimalPlaces(2);
   return {
     cash: cash.toFixed(2), cardGross: cardGross.toFixed(2), totalGross: totalGross.toFixed(2),
@@ -44,5 +54,7 @@ export function calculateSales(input: SalesAmounts) {
     totalMdrFee: totalMdrFee.toFixed(2), mdrInputVat: mdrInputVat.toFixed(2),
     totalMdrDeduction: totalMdrFee.plus(mdrInputVat).toFixed(2),
     netSettlement: cardGross.minus(totalMdrFee).minus(mdrInputVat).toFixed(2), cards,
+    channelGross: channelGross.toFixed(2), channelCommission: channelCommission.toFixed(2),
+    channelNetReceivable: channelGross.minus(channelCommission).toFixed(2), channels,
   };
 }
