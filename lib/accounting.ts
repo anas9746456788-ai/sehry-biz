@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
-import { assertBalancedJournal, billJournalLines, expenseJournalLines, payrollJournalLines, saleJournalLines } from "@/lib/gl-calculation";
+import { assertBalancedJournal, billJournalLines, creditInvoiceJournalLines, expenseJournalLines, incomingArPaymentJournalLines, outgoingApPaymentJournalLines, payrollJournalLines, saleJournalLines } from "@/lib/gl-calculation";
 
 type AccountLine = {
   accountCode: string;
@@ -136,6 +136,34 @@ export async function postPayroll(tx: Prisma.TransactionClient, payrollRunId: bi
   return postJournal(tx, {
     companyId: run.companyId, entryDate: run.payDate, refTable: "payroll_runs", refId: run.id,
     description: "Approved payroll", postedBy, lines: payrollJournalLines(run.salarySlips),
+  });
+}
+
+export async function postCreditInvoice(tx: Prisma.TransactionClient, invoiceId: bigint, postedBy: bigint) {
+  const invoice = await tx.creditInvoice.findUnique({ where: { id: invoiceId }, select: {
+    id: true, companyId: true, shopId: true, invoiceDate: true, subtotal: true, vatAmount: true, totalAmount: true,
+  } });
+  if (!invoice) throw new ApiError(404, "NOT_FOUND");
+  return postJournal(tx, {
+    companyId: invoice.companyId, entryDate: invoice.invoiceDate, refTable: "credit_invoices", refId: invoice.id,
+    description: "Corporate credit invoice", postedBy,
+    lines: creditInvoiceJournalLines(invoice),
+  });
+}
+
+export async function postPartyPayment(tx: Prisma.TransactionClient, paymentId: bigint, postedBy: bigint) {
+  const payment = await tx.partyPayment.findUnique({ where: { id: paymentId }, select: {
+    id: true, companyId: true, shopId: true, paymentDate: true, amount: true, paymentMethod: true, direction: true,
+  } });
+  if (!payment) throw new ApiError(404, "NOT_FOUND");
+  return postJournal(tx, {
+    companyId: payment.companyId, entryDate: payment.paymentDate,
+    refTable: "party_payments", refId: payment.id,
+    description: payment.direction === "OUTGOING_AP" ? "Supplier payable payment" : "Credit customer collection",
+    postedBy,
+    lines: payment.direction === "OUTGOING_AP"
+      ? outgoingApPaymentJournalLines(payment)
+      : incomingArPaymentJournalLines(payment),
   });
 }
 

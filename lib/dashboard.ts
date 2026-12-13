@@ -39,7 +39,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const trendDates = { gte: trendStart, lt: date.tomorrow };
   const [companies, totalShops, activeShops, activeEmployees, activeVehicles, pendingApprovals, alerts,
     monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals, advances, leaveCount,
-    trendSales, trendBills, trendExpenses, monthJournals, channels, cashControl] = await prisma.$transaction(async (tx) => Promise.all([
+    trendSales, trendBills, trendExpenses, monthJournals, channels, cashControl, openApBills, openArInvoices] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
@@ -69,6 +69,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     tx.journalEntry.groupBy({ by: ["isReversal"], where: { company: slot ? { companySlot: slot } : undefined, entryDate: month }, _count: { _all: true } }),
     settlementSummary(tx, slot ? (await tx.company.findUniqueOrThrow({ where: { companySlot: slot }, select: { id: true } })).id : undefined, now),
     cashControlSummary(tx, slot ? (await tx.company.findUniqueOrThrow({ where: { companySlot: slot }, select: { id: true } })).id : undefined, now),
+    tx.purchaseBill.findMany({ where: companyFilter, select: { dueDate:true, billDate:true, totalAmount:true, paidAmount:true } }),
+    tx.creditInvoice.findMany({ where: slot ? { company: { companySlot: slot } } : {}, select: { dueDate:true, totalAmount:true, paidAmount:true, status:true } }),
   ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
@@ -93,6 +95,13 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   });
   const partnerTotal = (type: string, todayOnly: boolean) => partnerTotals.filter((row) => row.txnType === type && (!todayOnly || (row.txnDate >= date.today && row.txnDate < date.tomorrow)))
     .reduce((sum, row) => sum.plus(row._sum.amount ?? 0), new Prisma.Decimal(0)).toFixed(2);
+  const apBalance = openApBills.reduce((sum, bill) => sum.plus(bill.totalAmount.minus(bill.paidAmount)), new Prisma.Decimal(0));
+  const arBalance = openArInvoices.filter((invoice) => invoice.status === "POSTED" || invoice.status === "PARTIAL")
+    .reduce((sum, invoice) => sum.plus(invoice.totalAmount.minus(invoice.paidAmount)), new Prisma.Decimal(0));
+  const overdueAp = openApBills.filter((bill) => (bill.dueDate ?? bill.billDate) < date.today)
+    .reduce((sum, bill) => sum.plus(bill.totalAmount.minus(bill.paidAmount)), new Prisma.Decimal(0));
+  const overdueAr = openArInvoices.filter((invoice) => (invoice.status === "POSTED" || invoice.status === "PARTIAL") && invoice.dueDate < date.today)
+    .reduce((sum, invoice) => sum.plus(invoice.totalAmount.minus(invoice.paidAmount)), new Prisma.Decimal(0));
   return {
     scope, asOfDate: date.today.toISOString().slice(0, 10), companies,
     counts: { totalShops, activeShops, activeEmployees, activeVehicles, pendingApprovals },
@@ -110,6 +119,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     },
     staff: { advanceBalance: money(advances._sum.remainingBalance), leaveDaysThisMonth: leaveCount },
     totals: {
+      ledger: { accountsPayable: apBalance.toFixed(2), overduePayables: overdueAp.toFixed(2),
+        accountsReceivable: arBalance.toFixed(2), overdueReceivables: overdueAr.toFixed(2) },
       month: { sales: money(monthSales._sum.totalGross), bills: money(monthBills._sum.totalAmount), expenses: money(monthExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", false), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", false) },
       today: { sales: money(todaySales._sum.totalGross), bills: money(todayBills._sum.totalAmount), expenses: money(todayExpenses._sum.totalAmount), partnerPayouts: partnerTotal("FIXED_PAYOUT", true), partnerReceipts: partnerTotal("VARIABLE_ASSET_RECEIPT", true) },
     },

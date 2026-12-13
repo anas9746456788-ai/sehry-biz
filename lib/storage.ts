@@ -54,6 +54,10 @@ export async function saveExpenseDocument(file: File): Promise<string> {
   return saveDocument(file, "expenses");
 }
 
+export async function savePartyReceipt(file: File): Promise<string> {
+  return saveImage(file, "party", 250 * 1024);
+}
+
 function assertInsideRoot(realRoot: string, target: string): void {
   const relative = path.relative(realRoot, target);
   if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {

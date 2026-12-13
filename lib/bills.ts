@@ -7,7 +7,7 @@ import { decodeZatcaQr } from "@/lib/zatca-qr";
 
 export const billSelect = {
   id: true, shopId: true, companyId: true, supplierId: true, qrRawTlv: true, billPhotoUrl: true,
-  billNumber: true, billDate: true, amountExclTax: true, taxAmount: true, totalAmount: true,
+  billNumber: true, billDate: true, dueDate: true, amountExclTax: true, taxAmount: true, totalAmount: true,
   paymentMethod: true, paymentStatus: true, paidAmount: true, balanceDue: true, isLocked: true, createdAt: true,
   shop: { select: { shopCode: true, nameEn: true, nameAr: true } },
   supplier: { select: { nameEn: true, nameAr: true, vatTrn: true } },
@@ -39,7 +39,7 @@ export function billData(input: ReturnType<typeof parseBill>) {
   return { shopId: input.shopId, supplierId: input.supplierId, billDate: input.billDate, billNumber: input.billNumber,
     paymentMethod: input.paymentMethod, qrRawTlv: input.qrRawTlv, amountExclTax: input.totals.net, taxAmount: input.totals.tax,
     totalAmount: input.totals.gross, paidAmount: credit ? "0" : input.totals.gross, balanceDue: credit ? input.totals.gross : "0",
-    paymentStatus: credit ? "UNPAID" : "PAID" };
+    paymentStatus: credit ? ("UNPAID" as const) : ("PAID" as const) };
 }
 export async function assertBillSupplier(tx: Prisma.TransactionClient, input: ReturnType<typeof parseBill>) {
   const supplier = await tx.supplier.findUnique({ where: { id: input.supplierId }, select: { status: true, vatTrn: true } });

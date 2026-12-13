@@ -1,5 +1,5 @@
 import { ApiError, assertSameOrigin } from "@/lib/api";
-import { assertCompanyAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, getAuthorizedShopIds, requireFinanceAccess } from "@/lib/auth";
 import { auditBill, billError, billSelect, managerBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   let url: string | undefined;
   try {
     assertSameOrigin(request);
-    const user = await requireAuth(), form = await readUploadForm(request);
+    const user = await requireFinanceAccess(), form = await readUploadForm(request);
     const idValue = form.get("billId"), file = form.get("file");
     if (typeof idValue !== "string" || !(file instanceof File) || form.getAll("file").length !== 1) throw new ApiError(400, "INVALID_UPLOAD");
     const id = salesId(idValue), manager = user.role === "SHOP_MANAGER";

@@ -11,7 +11,7 @@ const ADMIN_ONLY_PATHS = [
 // Finance workspace shared by ADMIN and ACCOUNTANT.
 const FINANCE_PATHS = [
   "/accounting", "/alerts", "/bills", "/expenses", "/payroll", "/partners", "/reports", "/sales",
-  "/staff-ledger", "/suppliers", "/settlements", "/cash-control",
+  "/staff-ledger", "/suppliers", "/settlements", "/cash-control", "/receivables-payables",
 ];
 
 function matches(paths: string[], pathname: string): boolean {

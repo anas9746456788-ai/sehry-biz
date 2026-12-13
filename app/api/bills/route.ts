@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { assertShopAccess, companyScopeWhere, enforceSlotScope, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertShopAccess, companyScopeWhere, enforceSlotScope, getAuthorizedShopIds, requireFinanceAccess } from "@/lib/auth";
 import { assertBillSupplier, auditBill, billData, billError, billSelect, managerBill, parseBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesDate, salesId } from "@/lib/sales";
@@ -10,7 +10,7 @@ import { jsonResponse } from "@/lib/serialize";
 export async function GET(request: Request) {
   await connection();
   try {
-    const user = await requireAuth(), q = new URL(request.url).searchParams;
+    const user = await requireFinanceAccess(), q = new URL(request.url).searchParams;
     const manager = user.role === "SHOP_MANAGER", ids = manager ? await getAuthorizedShopIds(BigInt(user.id)) : null;
     const requestedScope = q.get("scope") || "all", status = q.get("status") || "", payment = q.get("paymentMethod") || "", search = (q.get("search") || "").trim();
     if (!["all", "slot1", "slot2"].includes(requestedScope) || !["", "OPEN", "LOCKED", "PAID", "UNPAID"].includes(status) ||
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       ...(manager ? { shopId: { in: ids! }, shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}),
       ...(shopId ? { AND: { shopId } } : {}), ...(supplierId ? { supplierId } : {}),
       ...(scope !== "all" ? { company: { companySlot: scope === "slot1" ? 1 : 2 } } : {}),
-      ...(status === "OPEN" || status === "LOCKED" ? { isLocked: status === "LOCKED" } : status ? { paymentStatus: status } : {}),
+      ...(status === "OPEN" || status === "LOCKED" ? { isLocked: status === "LOCKED" } : status ? { paymentStatus: status as "PAID"|"UNPAID" } : {}),
       ...(payment ? { paymentMethod: payment } : {}),
       ...(begin || end ? { billDate: { ...(begin ? { gte: begin } : {}), ...(end ? { lte: end } : {}) } } : {}),
       ...(search ? { OR: [{ billNumber: { contains: search, mode: "insensitive" } }, { supplier: { nameEn: { contains: search, mode: "insensitive" } } }, { supplier: { nameAr: { contains: search, mode: "insensitive" } } }] } : {}),
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const user = await requireAuth(), input = parseBill(await readJson(request)), manager = user.role === "SHOP_MANAGER";
+    const user = await requireFinanceAccess(), input = parseBill(await readJson(request)), manager = user.role === "SHOP_MANAGER";
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     await assertShopAccess(user, input.shopId);
     const bill = await prisma.$transaction(async (tx) => {

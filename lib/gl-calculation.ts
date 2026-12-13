@@ -48,6 +48,41 @@ type PayrollSlipPosting = {
   netSalary: Prisma.Decimal;
 };
 
+export function creditInvoiceJournalLines(input: {
+  shopId: bigint;
+  subtotal: Prisma.Decimal;
+  vatAmount: Prisma.Decimal;
+  totalAmount: Prisma.Decimal;
+}): JournalLineDraft[] {
+  return [
+    line("1070", input.totalAmount, 0, "Corporate credit invoice receivable", input.shopId),
+    line("4010", 0, input.subtotal, "Corporate credit sales revenue", input.shopId),
+    line("2020", 0, input.vatAmount, "Corporate credit output VAT", input.shopId),
+  ];
+}
+
+export function incomingArPaymentJournalLines(input: {
+  shopId: bigint | null;
+  amount: Prisma.Decimal;
+  paymentMethod: string;
+}): JournalLineDraft[] {
+  return [
+    line(input.paymentMethod === "CASH" ? "1010" : "1020", input.amount, 0, "A/R payment received", input.shopId),
+    line("1070", 0, input.amount, "Credit customer collection", input.shopId),
+  ];
+}
+
+export function outgoingApPaymentJournalLines(input: {
+  shopId: bigint | null;
+  amount: Prisma.Decimal;
+  paymentMethod: string;
+}): JournalLineDraft[] {
+  return [
+    line("2010", input.amount, 0, "Supplier payable settlement", input.shopId),
+    line(input.paymentMethod === "CASH" ? "1010" : "1020", 0, input.amount, "A/P payment made", input.shopId),
+  ];
+}
+
 function line(
   accountCode: string,
   debit: Prisma.Decimal.Value,

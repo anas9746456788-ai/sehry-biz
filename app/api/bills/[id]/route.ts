@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { assertCompanyAccess, assertShopAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, assertShopAccess, getAuthorizedShopIds, requireFinanceAccess, requireAdmin } from "@/lib/auth";
 import { postBill } from "@/lib/accounting";
 import { assertBillSupplier, auditBill, billData, billError, billSelect, managerBill, parseBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +12,7 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
   await connection();
   try {
-    const user = await requireAuth(), id = salesId((await context.params).id), manager = user.role === "SHOP_MANAGER";
+    const user = await requireFinanceAccess(), id = salesId((await context.params).id), manager = user.role === "SHOP_MANAGER";
     const bill = await prisma.purchaseBill.findFirst({ where: { id, ...(manager ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}) }, select: billSelect });
     if (!bill) throw new ApiError(404, "NOT_FOUND");
     assertCompanyAccess(user, bill.companyId);
@@ -22,7 +22,7 @@ export async function GET(_request: Request, context: Context) {
 export async function PATCH(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAuth(), id = salesId((await context.params).id), body = await readJson(request), manager = user.role === "SHOP_MANAGER";
+    const user = await requireFinanceAccess(), id = salesId((await context.params).id), body = await readJson(request), manager = user.role === "SHOP_MANAGER";
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
     const locking = (body as Record<string, unknown>).action === "LOCK";
     if (locking && manager) throw new ApiError(403, "ACCESS_DENIED");
@@ -55,8 +55,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAuth();
-    if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    const user = await requireAdmin();
     const id = salesId((await context.params).id);
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_bills WHERE id = ${id} FOR UPDATE`;

@@ -56,8 +56,8 @@ async function main() {
     { accountCode: '1040', nameEn: 'Employee Advances Receivable', nameAr: 'سلف الموظفين', accountType: 'ASSET', isSystemAccount: true },
     { accountCode: '1050', nameEn: 'COD Receivable', nameAr: 'ذمم الدفع عند الاستلام', accountType: 'ASSET', isSystemAccount: true },
     { accountCode: '1060', nameEn: 'Delivery App Receivable', nameAr: 'ذمم تطبيقات التوصيل', accountType: 'ASSET', isSystemAccount: true },
-    { accountCode: '1070', nameEn: 'Corporate Credit Receivable', nameAr: 'ذمم العملاء الآجلة', accountType: 'ASSET', isSystemAccount: true },
-    { accountCode: '2010', nameEn: 'Supplier Accounts Payable', nameAr: 'ذمم الموردين الدائنة', accountType: 'LIABILITY', isSystemAccount: true },
+    { accountCode: '1070', nameEn: 'Accounts Receivable (A/R)', nameAr: 'ذمم العملاء الآجلة (A/R)', accountType: 'ASSET', isSystemAccount: true },
+    { accountCode: '2010', nameEn: 'Accounts Payable (A/P)', nameAr: 'ذمم الموردين الدائنة (A/P)', accountType: 'LIABILITY', isSystemAccount: true },
     { accountCode: '2020', nameEn: 'Output VAT Payable (15%)', nameAr: 'ضريبة المخرجات المستحقة 15%', accountType: 'LIABILITY', isSystemAccount: true },
     { accountCode: '2030', nameEn: 'Net Salaries Payable', nameAr: 'الرواتب المستحقة', accountType: 'LIABILITY', isSystemAccount: true },
     { accountCode: '2040', nameEn: 'GOSI Payable', nameAr: 'مستحقات التأمينات الاجتماعية', accountType: 'LIABILITY', isSystemAccount: true },
@@ -78,7 +78,7 @@ async function main() {
   for (const acc of accounts) {
     await prisma.chartOfAccount.upsert({
       where: { accountCode: acc.accountCode },
-      update: {},
+      update: { nameEn: acc.nameEn, nameAr: acc.nameAr, accountType: acc.accountType, isSystemAccount: acc.isSystemAccount },
       create: acc,
     });
   }

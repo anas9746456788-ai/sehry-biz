@@ -84,6 +84,19 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
       });
       if (!expense) throw new ApiError(404, "NOT_FOUND");
     }
+    if (parts[0] === "party") {
+      await requireFinanceAccess();
+      const url = `/api/uploads/${parts.join("/")}`;
+      const payment = await prisma.partyPayment.findFirst({
+        where: { receiptImageUrl: url, ...rowScope },
+        select: { id: true },
+      });
+      const invoice = await prisma.creditInvoice.findFirst({
+        where: { attachmentUrl: url, ...rowScope },
+        select: { id: true },
+      });
+      if (!payment && !invoice) throw new ApiError(404, "NOT_FOUND");
+    }
     const image = await readImage(parts);
     return new Response(new Uint8Array(image), {
       headers: {

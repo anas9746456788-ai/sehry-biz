@@ -37,6 +37,7 @@ const navigation = [
   { href: "/settlements", en: "Settlements / COD & Apps", ar: "التسويات / التوصيل والتطبيقات", icon: "M4 5h16v14H4z M4 9h16 M7 14h4 M15 12l3 3-3 3" },
   { href: "/cash-control", en: "Cash Control & Deposits", ar: "الرقابة النقدية والإيداعات", icon: "M3 21h18 M5 21V10 M19 21V10 M9 21V10 M15 21V10 M12 3l9 5H3z" },
   { href: "/suppliers", en: "Suppliers", ar: "الموردون", icon: "M3 5h11v11H3z M14 9h4l3 3v4h-7z M6 16a2 2 0 1 0 4 0 M16 16a2 2 0 1 0 4 0" },
+  { href: "/receivables-payables", en: "Payables & Receivables", ar: "الذمم المدينة والدائنة", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5" },
   { href: "/bills", en: "Purchase Bills", ar: "فواتير المشتريات", icon: "M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8 M8 12h8 M8 16h5" },
   { href: "/expenses", en: "Expenses", ar: "المصروفات", icon: "M4 5h16v15H4z M4 9h16 M8 14h4 M8 17h7" },
   { href: "/partners", en: "Partners", ar: "الشركاء", icon: "M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a6 6 0 0 1 12 0v2 M16 4a4 4 0 0 1 0 7 M16 15a5 5 0 0 1 6 5v1" },
