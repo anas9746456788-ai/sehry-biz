@@ -39,6 +39,9 @@ model Company {
   salesChannels      SalesChannel[]
   channelSettlements ChannelSettlement[]
   cashDeposits       CashDeposit[]
+  creditCustomers    CreditCustomer[]
+  creditInvoices     CreditInvoice[]
+  partyPayments      PartyPayment[]
   scopedUsers        User[]              @relation("UserAllowedCompany")
 
   @@map("companies")
@@ -75,6 +78,8 @@ model User {
   verifiedChannelSettlements ChannelSettlement[]  @relation("ChannelSettlementVerifiedBy")
   submittedCashDeposits      CashDeposit[]        @relation("CashDepositSubmittedBy")
   verifiedCashDeposits       CashDeposit[]        @relation("CashDepositVerifiedBy")
+  recordedPartyPayments      PartyPayment[]       @relation("PartyPaymentRecordedBy")
+  createdCreditInvoices       CreditInvoice[]      @relation("CreditInvoiceCreatedBy")
 
   @@index([allowedCompanyId])
   @@map("users")
@@ -191,6 +196,8 @@ model Shop {
   partnerLinks       PartnerShopLink[]
   channelSettlements ChannelSettlement[]
   cashDeposits       CashDeposit[]
+  creditInvoices     CreditInvoice[]
+  partyPayments      PartyPayment[]
 
   @@map("shops")
 }
@@ -546,49 +553,55 @@ model CashDeposit {
 }
 
 model Supplier {
-  id         BigInt         @id @default(autoincrement())
-  nameEn     String         @map("name_en") @db.VarChar(200)
-  nameAr     String?        @map("name_ar") @db.VarChar(200)
-  vatTrn     String         @unique @map("vat_trn") @db.Char(15)
-  phone      String?        @db.VarChar(30)
-  email      String?        @db.VarChar(150)
-  address    String?
-  creditDays Int            @default(0) @map("credit_days")
-  status     String         @default("ACTIVE") @db.VarChar(20)
-  createdAt  DateTime       @default(now()) @map("created_at")
-  bills      PurchaseBill[]
+  id              BigInt         @id @default(autoincrement())
+  nameEn          String         @map("name_en") @db.VarChar(200)
+  nameAr          String?        @map("name_ar") @db.VarChar(200)
+  vatTrn          String         @unique @map("vat_trn") @db.Char(15)
+  phone           String?        @db.VarChar(30)
+  email           String?        @db.VarChar(150)
+  address         String?
+  creditDays      Int            @default(30) @map("credit_days")
+  paymentTermsDays Int           @default(30) @map("payment_terms_days")
+  openingBalance  Decimal        @default(0.00) @map("opening_balance") @db.Decimal(15, 2)
+  creditLimit     Decimal?       @map("credit_limit") @db.Decimal(15, 2)
+  isActive        Boolean        @default(true) @map("is_active")
+  status          String         @default("ACTIVE") @db.VarChar(20)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  bills           PurchaseBill[]
+  payments        PartyPayment[]
 
   @@map("suppliers")
 }
 
 model PurchaseBill {
-  id             BigInt    @id @default(autoincrement())
-  companyId      BigInt    @map("company_id")
-  shopId         BigInt    @map("shop_id")
-  supplierId     BigInt    @map("supplier_id")
-  qrRawTlv       String?   @map("qr_raw_tlv") // Scanned via Live Camera Only
-  billPhotoUrl   String?   @map("bill_photo_url") // Physical Paper Bill Photo Attachment
-  billNumber     String    @map("bill_number") @db.VarChar(80)
-  billDate       DateTime  @map("bill_date") @db.Date
-  dueDate        DateTime? @map("due_date") @db.Date
-  salesPerson    String?   @map("sales_person") @db.VarChar(120)
-  supervisor     String?   @db.VarChar(120)
-  amountExclTax  Decimal   @map("amount_excl_tax") @db.Decimal(15, 2)
-  taxAmount      Decimal   @map("tax_amount") @db.Decimal(15, 2)
-  totalAmount    Decimal   @map("total_amount") @db.Decimal(15, 2)
-  paymentMethod  String    @map("payment_method") @db.VarChar(20) // CASH, CARD, TRANSFER, CREDIT
-  paidAmount     Decimal   @default(0.00) @map("paid_amount") @db.Decimal(15, 2)
-  balanceDue     Decimal   @default(0.00) @map("balance_due") @db.Decimal(15, 2)
-  paymentStatus  String    @default("PAID") @map("payment_status") @db.VarChar(20)
-  isLocked       Boolean   @default(false) @map("is_locked")
-  reversedBillId BigInt?   @map("reversed_bill_id")
-  createdBy      BigInt    @map("created_by")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  id             BigInt             @id @default(autoincrement())
+  companyId      BigInt             @map("company_id")
+  shopId         BigInt             @map("shop_id")
+  supplierId     BigInt             @map("supplier_id")
+  qrRawTlv       String?            @map("qr_raw_tlv") // Scanned via Live Camera Only
+  billPhotoUrl   String?            @map("bill_photo_url") // Physical Paper Bill Photo Attachment
+  billNumber     String             @map("bill_number") @db.VarChar(80)
+  billDate       DateTime           @map("bill_date") @db.Date
+  dueDate        DateTime?          @map("due_date") @db.Date
+  salesPerson    String?            @map("sales_person") @db.VarChar(120)
+  supervisor     String?            @db.VarChar(120)
+  amountExclTax  Decimal            @map("amount_excl_tax") @db.Decimal(15, 2)
+  taxAmount      Decimal            @map("tax_amount") @db.Decimal(15, 2)
+  totalAmount    Decimal            @map("total_amount") @db.Decimal(15, 2)
+  paymentMethod  String             @map("payment_method") @db.VarChar(20) // CASH, CARD, TRANSFER, CREDIT
+  paidAmount     Decimal            @default(0.00) @map("paid_amount") @db.Decimal(15, 2)
+  balanceDue     Decimal            @default(0.00) @map("balance_due") @db.Decimal(15, 2)
+  paymentStatus  String             @default("PAID") @map("payment_status") @db.VarChar(20)
+  isLocked       Boolean            @default(false) @map("is_locked")
+  reversedBillId BigInt?            @map("reversed_bill_id")
+  createdBy      BigInt             @map("created_by")
+  createdAt      DateTime           @default(now()) @map("created_at")
 
-  company  Company           @relation(fields: [companyId], references: [id])
-  shop     Shop              @relation(fields: [shopId], references: [id])
-  supplier Supplier          @relation(fields: [supplierId], references: [id])
+  company  Company                @relation(fields: [companyId], references: [id])
+  shop     Shop                   @relation(fields: [shopId], references: [id])
+  supplier Supplier               @relation(fields: [supplierId], references: [id])
   payments SupplierPayment[]
+  allocations PartyPaymentAllocation[] @relation("BillAllocation")
 
   @@unique([supplierId, billNumber, companyId])
   @@map("purchase_bills")
@@ -608,6 +621,127 @@ model SupplierPayment {
   bill           PurchaseBill @relation(fields: [purchaseBillId], references: [id])
 
   @@map("supplier_payments")
+}
+
+model CreditCustomer {
+  id               BigInt   @id @default(autoincrement())
+  companyId        BigInt   @map("company_id")
+  code             String   @map("code") @db.VarChar(40)
+  nameEn           String   @map("name_en") @db.VarChar(200)
+  nameAr           String?  @map("name_ar") @db.VarChar(200)
+  vatTrn           String?  @map("vat_trn") @db.Char(15)
+  mobile           String?  @map("mobile") @db.VarChar(30)
+  email            String?  @map("email") @db.VarChar(150)
+  paymentTermsDays Int      @default(30) @map("payment_terms_days")
+  creditLimit      Decimal? @map("credit_limit") @db.Decimal(15, 2)
+  openingBalance   Decimal  @default(0.00) @map("opening_balance") @db.Decimal(15, 2)
+  notes            String?  @db.VarChar(500)
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  company   Company          @relation(fields: [companyId], references: [id])
+  invoices  CreditInvoice[]
+  payments  PartyPayment[]   @relation("CustomerPayment")
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@map("credit_customers")
+}
+
+enum CreditInvoiceStatus {
+  DRAFT
+  POSTED
+  PARTIAL
+  PAID
+  VOID
+}
+
+model CreditInvoice {
+  id             BigInt               @id @default(autoincrement())
+  companyId      BigInt               @map("company_id")
+  shopId         BigInt               @map("shop_id")
+  creditCustomerId BigInt             @map("credit_customer_id")
+  invoiceNo      String               @map("invoice_no") @db.VarChar(60)
+  invoiceDate    DateTime             @map("invoice_date") @db.Date
+  dueDate        DateTime             @map("due_date") @db.Date
+  description    String?              @db.VarChar(500)
+  subtotal       Decimal              @db.Decimal(15, 2)
+  vatAmount      Decimal              @default(0.00) @map("vat_amount") @db.Decimal(15, 2)
+  totalAmount    Decimal              @map("total_amount") @db.Decimal(15, 2)
+  paidAmount     Decimal              @default(0.00) @map("paid_amount") @db.Decimal(15, 2)
+  status         CreditInvoiceStatus  @default(DRAFT) @map("status")
+  attachmentUrl  String?              @map("attachment_url")
+  createdById    BigInt               @map("created_by_id")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  company       Company               @relation(fields: [companyId], references: [id])
+  shop          Shop                  @relation(fields: [shopId], references: [id])
+  customer      CreditCustomer        @relation(fields: [creditCustomerId], references: [id])
+  createdBy     User                  @relation("CreditInvoiceCreatedBy", fields: [createdById], references: [id])
+  allocations   PartyPaymentAllocation[] @relation("InvoiceAllocation")
+
+  @@unique([companyId, invoiceNo])
+  @@index([companyId, status])
+  @@map("credit_invoices")
+}
+
+enum PartyPaymentDirection {
+  OUTGOING_AP
+  INCOMING_AR
+}
+
+enum PartyPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  CHEQUE
+}
+
+model PartyPayment {
+  id              BigInt                 @id @default(autoincrement())
+  companyId       BigInt                 @map("company_id")
+  shopId          BigInt?                @map("shop_id")
+  direction       PartyPaymentDirection  @map("direction")
+  supplierId      BigInt?                @map("supplier_id")
+  creditCustomerId BigInt?               @map("credit_customer_id")
+  paymentDate     DateTime               @map("payment_date") @db.Date
+  amount          Decimal                @db.Decimal(15, 2)
+  paymentMethod   PartyPaymentMethod     @map("payment_method")
+  referenceNo     String?                @map("reference_no") @db.VarChar(100)
+  receiptImageUrl String?                @map("receipt_image_url")
+  notes           String?                @db.VarChar(500)
+  recordedById    BigInt                 @map("recorded_by_id")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  company       Company                 @relation(fields: [companyId], references: [id])
+  shop          Shop?                  @relation(fields: [shopId], references: [id])
+  supplier      Supplier?              @relation(fields: [supplierId], references: [id])
+  customer      CreditCustomer?        @relation("CustomerPayment", fields: [creditCustomerId], references: [id])
+  recordedBy    User                   @relation("PartyPaymentRecordedBy", fields: [recordedById], references: [id])
+  allocations   PartyPaymentAllocation[]
+
+  @@index([companyId, paymentDate])
+  @@map("party_payments")
+}
+
+model PartyPaymentAllocation {
+  id             BigInt   @id @default(autoincrement())
+  partyPaymentId BigInt    @map("party_payment_id")
+  billId         BigInt?   @map("bill_id")
+  creditInvoiceId BigInt?  @map("credit_invoice_id")
+  allocatedAmount Decimal  @map("allocated_amount") @db.Decimal(15, 2)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  payment        PartyPayment @relation(fields: [partyPaymentId], references: [id], onDelete: Cascade)
+  bill           PurchaseBill? @relation("BillAllocation", fields: [billId], references: [id], onDelete: Restrict)
+  creditInvoice  CreditInvoice? @relation("InvoiceAllocation", fields: [creditInvoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([partyPaymentId, billId, creditInvoiceId])
+  @@check(name: "party_payment_allocation_target", sql: "(bill_id IS NOT NULL) OR (credit_invoice_id IS NOT NULL)")
+  @@map("party_payment_allocations")
 }
 
 model CompanyExpense {
