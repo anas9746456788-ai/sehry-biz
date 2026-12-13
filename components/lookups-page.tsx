@@ -11,8 +11,9 @@ import { cardTypes } from "@/lib/lookup-types";
 import type { LookupRow, LookupType } from "@/lib/lookup-types";
 import { CompaniesPage } from "@/components/companies-page";
 import { UsersPage } from "@/components/users-page";
+import { SalesChannelsPage } from "@/components/sales-channels-page";
 
-type SettingsSection = LookupType | "companies" | "users";
+type SettingsSection = LookupType | "companies" | "users" | "sales-channels";
 
 const labels: Record<LookupType, [string, string]> = {
   "shop-categories": ["Shop Categories", "تصنيفات الفروع"],
@@ -201,14 +202,14 @@ export function LookupsPage({ currentUserId, initialSection, initialEmployeeId }
   const errorText = (messages[error] ?? messages.SERVER_ERROR)[ar ? 1 : 0];
   const groups: { en: string; ar: string; items: SettingsSection[]; icon: string }[] = [
     { en: "Organization", ar: "المؤسسة", items: ["companies", "users", "shop-categories"], icon: "M4 21V4h10v17M14 9h6v12M2 21h20" },
-    { en: "Finance & POS", ar: "المالية ونقاط البيع", items: ["card-mdr-rates", "banks", "expense-categories", "chart-of-accounts"], icon: "M3 6h18v13H3zM3 10h18M7 15h4" },
+    { en: "Finance & POS", ar: "المالية ونقاط البيع", items: ["sales-channels", "card-mdr-rates", "banks", "expense-categories", "chart-of-accounts"], icon: "M3 6h18v13H3zM3 10h18M7 15h4" },
     { en: "HR & People", ar: "الموارد البشرية", items: ["nationalities", "job-positions", "departments"], icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
   ];
-  const sectionName = (item: SettingsSection) => item === "companies" ? t("Companies", "الشركات") : item === "users" ? t("Users", "المستخدمون") : labels[item][ar ? 1 : 0];
+  const sectionName = (item: SettingsSection) => item === "companies" ? t("Companies", "الشركات") : item === "users" ? t("Users", "المستخدمون") : item === "sales-channels" ? t("Sales Channels", "قنوات المبيعات") : labels[item][ar ? 1 : 0];
   function selectSection(item: SettingsSection) {
     if (item !== "users") setPendingEmployeeId(undefined);
     setSection(item);
-    if (item !== "companies" && item !== "users" && item !== type) { setRows([]); setLoading(true); setError(""); setType(item); }
+    if (item !== "companies" && item !== "users" && item !== "sales-channels" && item !== type) { setRows([]); setLoading(true); setError(""); setType(item); }
     setFilter(""); setCompanyFilter(""); setEditing(null);
   }
 
@@ -229,7 +230,7 @@ export function LookupsPage({ currentUserId, initialSection, initialEmployeeId }
             </button>)}</div>)}
         </nav>
         <div className="min-w-0">
-        {section === "companies" ? <CompaniesPage /> : section === "users" ? <UsersPage currentUserId={currentUserId} initialEmployeeId={pendingEmployeeId} /> : <>
+        {section === "companies" ? <CompaniesPage /> : section === "users" ? <UsersPage currentUserId={currentUserId} initialEmployeeId={pendingEmployeeId} /> : section === "sales-channels" ? <SalesChannelsPage /> : <>
         <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => exportToPdf()}>{t("Print A4", "طباعة A4")}</button>

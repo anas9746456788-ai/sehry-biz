@@ -5,7 +5,7 @@ import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { postSale } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
-import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, replaceChannelBreakdowns, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
 
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
@@ -37,12 +37,17 @@ export async function PATCH(request: Request, context: Context) {
       if (!old) throw new ApiError(404, "NOT_FOUND");
       if (old.isLocked) throw new ApiError(409, "SALE_LOCKED");
       let data;
+      let calculated: Awaited<ReturnType<typeof calculateSale>> | undefined;
       if (input) {
         const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), false);
         if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
-        data = { ...saleData(await calculateSale(tx, shop.companyId, input)), companyId: shop.companyId };
+        calculated = await calculateSale(tx, shop.companyId, input);
+        await tx.dailySaleChannelBreakdown.deleteMany({ where: { dailySaleId: id } });
+        data = { ...saleData(calculated), companyId: shop.companyId };
       } else data = { isLocked: true };
-      const sale = await tx.dailyPosSale.update({ where: { id }, data, select: salesSelect });
+      await tx.dailyPosSale.update({ where: { id }, data, select: { id: true } });
+      if (calculated) await replaceChannelBreakdowns(tx, id, calculated);
+      const sale = await tx.dailyPosSale.findUniqueOrThrow({ where: { id }, select: salesSelect });
       await auditSale(tx, BigInt(user.id), locking ? "SALE_LOCKED" : "SALE_UPDATED", sale, old);
       if (locking) await postSale(tx, sale.id, BigInt(user.id));
       return sale;

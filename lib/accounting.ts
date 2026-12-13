@@ -91,6 +91,7 @@ export async function postSale(tx: Prisma.TransactionClient, saleId: bigint, pos
   const sale = await tx.dailyPosSale.findUnique({ where: { id: saleId }, select: {
     id: true, companyId: true, shopId: true, saleDate: true, cashAmt: true, totalGross: true, outputVat: true,
     totalMdrFee: true, mdrInputVat: true, netSettlement: true, isLocked: true,
+    channelBreakdowns: { select: { netReceivable: true, commissionAmount: true, salesChannel: { select: { channelType: true } } } },
   } });
   if (!sale) throw new ApiError(404, "NOT_FOUND");
   if (!sale.isLocked) throw new ApiError(409, "SOURCE_NOT_LOCKED");
@@ -152,6 +153,10 @@ export async function reverseJournal(
   });
   if (!original?.isLocked) throw new ApiError(409, "JOURNAL_NOT_LOCKED");
   if (original.isReversal) throw new ApiError(409, "REVERSAL_CANNOT_BE_REVERSED");
+  if (original.refTable === "channel_settlements" ||
+    (original.refTable === "daily_pos_sales" && await tx.channelSettlementAllocation.count({
+      where: { breakdown: { dailySaleId: original.refId } },
+    }))) throw new ApiError(409, "SETTLED_SOURCE_IMMUTABLE");
   const prior = await tx.journalEntry.findFirst({ where: { reversedEntryId: entryId }, select: { id: true } });
   if (prior) throw new ApiError(409, "JOURNAL_ALREADY_REVERSED");
   const entry = await postJournal(tx, {

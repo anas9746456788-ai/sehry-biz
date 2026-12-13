@@ -30,6 +30,9 @@ const builderColumns: Record<ReportDataset, ReportColumn[]> = {
     { key: "shop", en: "Shop", ar: "الفرع" }, { key: "gross", en: "Gross sales", ar: "إجمالي المبيعات" },
     { key: "outputVat", en: "Output VAT", ar: "ضريبة المخرجات" }, { key: "cash", en: "Cash", ar: "نقدًا" },
     { key: "card", en: "Card sales", ar: "مبيعات البطاقات" }, { key: "locked", en: "Status", ar: "الحالة" },
+    { key: "channelGross", en: "Channel sales", ar: "مبيعات القنوات" },
+    { key: "channelCommission", en: "Delivery commissions", ar: "عمولات التوصيل" },
+    { key: "channelReceivable", en: "Channel receivable", ar: "مستحقات القنوات" },
   ],
   bills: [
     { key: "date", en: "Date", ar: "التاريخ" }, { key: "billNumber", en: "Bill number", ar: "رقم الفاتورة" },
@@ -229,6 +232,9 @@ function reportRows(type: FinancialReportType, lines: ReportLedgerLine[], filter
       { key: "outflows", en: "Cash and settlement payments", ar: "المدفوعات النقدية والتسويات" },
       { key: "netChange", en: "Net movement", ar: "صافي الحركة" },
       { key: "closing", en: "Closing cash and settlement balances", ar: "الأرصدة النقدية وأرصدة التسوية الختامية" },
+      { key: "openingReceivables", en: "Opening channel receivables (non-cash)", ar: "مستحقات القنوات الافتتاحية (غير نقدية)" },
+      { key: "receivableChange", en: "Change in channel receivables (non-cash)", ar: "التغير في مستحقات القنوات (غير نقدي)" },
+      { key: "closingReceivables", en: "Closing channel receivables (non-cash)", ar: "مستحقات القنوات الختامية (غير نقدية)" },
     ];
     return { rows: result.rows.map((row) => ({ line: row.key, labelEn: labels.find((label) => label.key === row.key)?.en ?? row.key,
       labelAr: labels.find((label) => label.key === row.key)?.ar ?? row.key, value: row.value })), summary: Object.entries(result.totals).map(([key, value]) => ({ key, value })) };
@@ -246,7 +252,7 @@ function reportRows(type: FinancialReportType, lines: ReportLedgerLine[], filter
     const vat = calculateVatSummary(lines);
     const items = [
       ["revenue", "Revenue", "الإيرادات", pnl.totals.revenue],
-      ["cogs", "Cost of goods and card charges", "تكلفة البضاعة ورسوم البطاقات", pnl.totals.cogs],
+      ["cogs", "Cost of goods and payment commissions", "تكلفة البضاعة وعمولات الدفع", pnl.totals.cogs],
       ["grossProfit", "Gross profit", "إجمالي الربح", pnl.totals.grossProfit],
       ["expenses", "Operating expenses", "المصروفات التشغيلية", pnl.totals.expenses],
       ["netProfit", "Net profit", "صافي الربح", pnl.totals.netProfit],
@@ -295,6 +301,7 @@ async function getBuilderRows(tx: Prisma.TransactionClient, filters: ReportFilte
     const found = await tx.dailyPosSale.findMany({
       where: { companyId: companyFilter, ...(selectedShop ? { shopId: selectedShop } : {}), saleDate: date },
       select: { saleDate: true, totalGross: true, outputVat: true, cashAmt: true, madaGross: true, visaGross: true, mcGross: true, amexGross: true, otherCardGross: true, isLocked: true,
+        channelGross: true, channelCommission: true, channelBreakdowns: { select: { netReceivable: true, settledAmount: true } },
         company: { select: { nameEn: true, nameAr: true } }, shop: { select: { shopCode: true, nameEn: true, nameAr: true } } },
       orderBy: [{ saleDate: "asc" }, { id: "asc" }], take,
     });
@@ -302,6 +309,8 @@ async function getBuilderRows(tx: Prisma.TransactionClient, filters: ReportFilte
       date: row.saleDate.toISOString().slice(0, 10), ...sourceRow(row.company.nameEn, row.company.nameAr, row.shop.shopCode, row.shop.nameEn, row.shop.nameAr),
       gross: row.totalGross.toFixed(2), outputVat: row.outputVat.toFixed(2), cash: row.cashAmt.toFixed(2),
       card: row.madaGross.plus(row.visaGross).plus(row.mcGross).plus(row.amexGross).plus(row.otherCardGross).toFixed(2),
+      channelGross: row.channelGross.toFixed(2), channelCommission: row.channelCommission.toFixed(2),
+      channelReceivable: row.channelBreakdowns.reduce((sum, b) => sum.plus(b.netReceivable).minus(b.settledAmount), new Prisma.Decimal(0)).toFixed(2),
       locked: row.isLocked ? "Locked" : "Open",
     })), truncated: found.length > 1000 };
   }

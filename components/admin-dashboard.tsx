@@ -69,8 +69,9 @@ export function AdminDashboard() {
     timeZone: "Asia/Riyadh", calendar: "gregory", weekday: "long", day: "numeric", month: "long", year: "numeric",
   }).format(date);
   const outflow = data ? addMoney(data.totals.month.bills, data.totals.month.expenses) : "0.00";
-  const mixTotal = data ? addMoney(data.paymentMix.cash, data.paymentMix.card) : "0.00";
+  const mixTotal = data ? addMoney(addMoney(data.paymentMix.cash, data.paymentMix.card), data.paymentMix.channels) : "0.00";
   const mixCash = data && Number(mixTotal) > 0 ? Math.max(0, Math.min(100, Number(data.paymentMix.cash) / Number(mixTotal) * 100)) : 0;
+  const mixCard = data && Number(mixTotal) > 0 ? Math.max(0, Math.min(100, Number(data.paymentMix.card) / Number(mixTotal) * 100)) : 0;
   const maxTrend = data ? Math.max(0, ...data.trend.flatMap((item) => [Number(item.sales), Number(item.outflow)])) : 0;
   const money = (value: string) => formatSar(value, ar);
   const stats = data ? [
@@ -84,6 +85,11 @@ export function AdminDashboard() {
       detail: t("Active shops / employees / vehicles", "الفروع / الموظفون / المركبات النشطة") },
   ] : [];
   const pulse = data ? [
+    { label: t("Channel sales", "مبيعات قنوات التوصيل"), value: money(data.channels.salesThisMonth), href: "/settlements" },
+    { label: t("Delivery commissions", "عمولات التوصيل"), value: money(data.channels.salesCommissionsThisMonth), href: "/settlements" },
+    { label: t("Pending COD cash", "نقد الدفع عند الاستلام المتبقي"), value: money(data.channels.pendingCod), href: "/settlements" },
+    { label: t("Pending app payouts", "مستحقات التطبيقات المتبقية"), value: money(data.channels.pendingApps), href: "/settlements" },
+    { label: t("Collected this month", "المحصل هذا الشهر"), value: money(data.channels.settledThisMonth), href: "/settlements" },
     { label: t("Partner payouts", "مدفوعات الشركاء"), value: money(data.totals.month.partnerPayouts), href: "/partners" },
     { label: t("Partner receipts", "مقبوضات الشركاء"), value: money(data.totals.month.partnerReceipts), href: "/partners" },
     { label: t("Outstanding advances", "السلف المتبقية"), value: money(data.staff.advanceBalance), href: "/staff-ledger" },
@@ -153,11 +159,12 @@ export function AdminDashboard() {
           <p className="mt-1 text-xs text-muted">{t("This month", "هذا الشهر")}</p>
           {Number(mixTotal) > 0 ? <div className="mt-5 flex flex-wrap items-center justify-center gap-5">
             <div aria-label={`${t("Cash", "نقدًا")} ${mixCash.toFixed(0)}%`} className="flex h-36 w-36 shrink-0 items-center justify-center rounded-full"
-              style={{ background: `conic-gradient(var(--brand-gold) ${mixCash}%, var(--muted) ${mixCash}% 100%)` }}>
+              style={{ background: `conic-gradient(var(--brand-gold) 0% ${mixCash}%, var(--muted) ${mixCash}% ${mixCash + mixCard}%, var(--brand-navy) ${mixCash + mixCard}% 100%)` }}>
               <div className="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-surface text-center"><span className="text-[10px] text-muted">{t("Total", "الإجمالي")}</span>
                 <strong className="max-w-22 break-words text-xs tabular-nums">{money(mixTotal)}</strong></div></div>
             <div className="min-w-32 space-y-3 text-sm">{([{ label: t("Cash", "نقدًا"), value: data.paymentMix.cash, dot: "bg-brand-gold" },
-              { label: t("Card", "بطاقة"), value: data.paymentMix.card, dot: "bg-muted" }]).map((item) => <div key={item.label}>
+              { label: t("Card", "بطاقة"), value: data.paymentMix.card, dot: "bg-muted" },
+              { label: t("Delivery channels", "قنوات التوصيل"), value: data.paymentMix.channels, dot: "bg-brand-navy" }]).map((item) => <div key={item.label}>
                 <span className="text-muted"><i className={`me-2 inline-block h-2 w-2 rounded-full ${item.dot}`} />{item.label}</span>
                 <strong className="mt-1 block tabular-nums">{money(item.value)}</strong></div>)}</div>
           </div> : <div className="flex h-48 items-center justify-center text-sm text-muted">{t("No payment activity this month.", "لا توجد مدفوعات هذا الشهر.")}</div>}

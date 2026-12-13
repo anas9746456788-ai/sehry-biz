@@ -6,6 +6,7 @@ import { companySelect } from "@/lib/companies";
 import { saudiToday } from "@/lib/expiry";
 import { prisma } from "@/lib/prisma";
 import type { DashboardScope } from "@/lib/dashboard-types";
+import { settlementSummary } from "@/lib/settlements";
 
 export function dashboardDates(now = new Date()) {
   const today = saudiToday(now);
@@ -37,7 +38,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
   const trendDates = { gte: trendStart, lt: date.tomorrow };
   const [companies, totalShops, activeShops, activeEmployees, activeVehicles, pendingApprovals, alerts,
     monthSales, todaySales, monthBills, todayBills, monthExpenses, todayExpenses, recentShops, partnerTotals, advances, leaveCount,
-    trendSales, trendBills, trendExpenses, monthJournals] = await prisma.$transaction(async (tx) => Promise.all([
+    trendSales, trendBills, trendExpenses, monthJournals, channels] = await prisma.$transaction(async (tx) => Promise.all([
     tx.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } }),
     tx.shop.count({ where: companyFilter }),
     tx.shop.count({ where: { ...companyFilter, status: "ACTIVE" } }),
@@ -46,7 +47,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     tx.employee.count({ where: { ...employeeFilter, approvalStatus: "PENDING_ADMIN_APPROVAL" } }),
     getAlerts(tx, parseAlertFilters(new URLSearchParams({ scope, severity: "ACTION_REQUIRED", limit: "5" })), now),
     tx.dailyPosSale.aggregate({ where: { ...companyFilter, saleDate: month }, _sum: { totalGross: true, outputVat: true, mdrInputVat: true,
-      cashAmt: true, madaGross: true, visaGross: true, mcGross: true, amexGross: true, otherCardGross: true } }),
+      cashAmt: true, madaGross: true, visaGross: true, mcGross: true, amexGross: true, otherCardGross: true,
+      channelGross: true, channelCommission: true } }),
     tx.dailyPosSale.aggregate({ where: { ...companyFilter, saleDate: today }, _sum: { totalGross: true } }),
     tx.purchaseBill.aggregate({ where: { ...companyFilter, billDate: month }, _sum: { totalAmount: true, taxAmount: true } }),
     tx.purchaseBill.aggregate({ where: { ...companyFilter, billDate: today }, _sum: { totalAmount: true } }),
@@ -64,6 +66,7 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     tx.purchaseBill.groupBy({ by: ["billDate"], where: { ...companyFilter, billDate: trendDates }, _sum: { totalAmount: true } }),
     tx.companyExpense.groupBy({ by: ["expenseDate"], where: { ...companyFilter, expenseDate: trendDates }, _sum: { totalAmount: true } }),
     tx.journalEntry.groupBy({ by: ["isReversal"], where: { company: slot ? { companySlot: slot } : undefined, entryDate: month }, _count: { _all: true } }),
+    settlementSummary(tx, slot ? (await tx.company.findUniqueOrThrow({ where: { companySlot: slot }, select: { id: true } })).id : undefined, now),
   ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
     throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
@@ -95,7 +98,8 @@ export async function getAdminDashboard(scope: DashboardScope, now = new Date())
     watchlist: alerts.items,
     trend,
     vat: { output: outputVat.toFixed(2), input: inputVat.toFixed(2), net: outputVat.minus(inputVat).toFixed(2) },
-    paymentMix: { cash: money(monthSales._sum.cashAmt), card: card.toFixed(2) },
+    paymentMix: { cash: money(monthSales._sum.cashAmt), card: card.toFixed(2), channels: money(monthSales._sum.channelGross) },
+    channels: { ...channels, salesThisMonth: money(monthSales._sum.channelGross), salesCommissionsThisMonth: money(monthSales._sum.channelCommission) },
     accounting: {
       postedThisMonth: monthJournals.find((row) => !row.isReversal)?._count._all ?? 0,
       reversedThisMonth: monthJournals.find((row) => row.isReversal)?._count._all ?? 0,

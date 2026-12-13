@@ -25,7 +25,7 @@ type Filters = { type: ReportType; scope: Scope; from: string; to: string; shopI
 const cardClass = "rounded-2xl border border-border bg-surface shadow-sm";
 const datasetColumns: Record<Dataset, string[]> = {
   journal: ["date", "voucherNo", "company", "shop", "accountCode", "account", "debit", "credit"],
-  sales: ["date", "company", "shop", "gross", "outputVat", "cash", "card", "locked"],
+  sales: ["date", "company", "shop", "gross", "outputVat", "cash", "card", "locked", "channelGross", "channelCommission", "channelReceivable"],
   bills: ["date", "billNumber", "company", "shop", "supplier", "net", "vat", "total", "paymentStatus"],
   expenses: ["date", "code", "company", "shop", "category", "net", "vat", "total", "locked"],
   budgets: ["month", "company", "shop", "category", "planned"],
@@ -40,6 +40,8 @@ const datasetColumnLabels: Record<Dataset, Record<string, [string, string]>> = {
     date: ["Date", "التاريخ"], company: ["Company", "الشركة"], shop: ["Shop", "الفرع"],
     gross: ["Gross sales", "إجمالي المبيعات"], outputVat: ["Output VAT", "ضريبة المخرجات"],
     cash: ["Cash", "نقدًا"], card: ["Card sales", "مبيعات البطاقات"], locked: ["Status", "الحالة"],
+    channelGross: ["Channel sales", "مبيعات القنوات"], channelCommission: ["Delivery commissions", "عمولات التوصيل"],
+    channelReceivable: ["Channel receivable", "مستحقات القنوات"],
   },
   bills: {
     date: ["Date", "التاريخ"], billNumber: ["Bill number", "رقم الفاتورة"], company: ["Company", "الشركة"],
@@ -56,7 +58,7 @@ const datasetColumnLabels: Record<Dataset, Record<string, [string, string]>> = {
     category: ["Category", "الفئة"], planned: ["Planned", "المخطط"],
   },
 };
-const currencyKeys = new Set(["debit", "credit", "net", "balance", "value", "planned", "actual", "variance", "output", "input", "gross", "outputVat", "cash", "card", "vat", "total"]);
+const currencyKeys = new Set(["debit", "credit", "net", "balance", "value", "planned", "actual", "variance", "output", "input", "gross", "outputVat", "cash", "card", "vat", "total", "channelGross", "channelCommission", "channelReceivable"]);
 
 function formatSar(value: string, ar: boolean) {
   if (!/^-?\d+(?:\.\d{1,2})?$/.test(value)) return value;

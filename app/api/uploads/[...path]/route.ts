@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { apiError, ApiError } from "@/lib/api";
-import { requireAuth } from "@/lib/auth";
+import { requireAdmin, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readImage } from "@/lib/storage";
 
@@ -9,6 +9,13 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
   try {
     const user = await requireAuth();
     const parts = (await context.params).path;
+    if (parts[0] === "settlements") {
+      await requireAdmin();
+      const settlement = await prisma.channelSettlement.findFirst({
+        where: { slipImageUrl: `/api/uploads/${parts.join("/")}` }, select: { id: true },
+      });
+      if (!settlement) throw new ApiError(404, "NOT_FOUND");
+    }
     if (parts[0] === "vehicles") {
       if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
       const url = `/api/uploads/${parts.join("/")}`;

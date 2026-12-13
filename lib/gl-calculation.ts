@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type SalesChannelType, type SettlementPaymentDestination } from "@prisma/client";
 
 export type JournalLineDraft = {
   accountCode: string;
@@ -16,6 +16,7 @@ type SalePosting = {
   totalMdrFee: Prisma.Decimal;
   mdrInputVat: Prisma.Decimal;
   netSettlement: Prisma.Decimal;
+  channelBreakdowns?: { netReceivable: Prisma.Decimal; commissionAmount: Prisma.Decimal; salesChannel: { channelType: SalesChannelType } }[];
 };
 
 type BillPosting = {
@@ -67,8 +68,27 @@ export function saleJournalLines(sale: SalePosting): JournalLineDraft[] {
     line("1020", sale.netSettlement, 0, "Card settlement receivable", sale.shopId),
     line("5020", sale.totalMdrFee, 0, "Card processing charges", sale.shopId),
     line("1030", sale.mdrInputVat, 0, "Card processing input VAT", sale.shopId),
+    ...(sale.channelBreakdowns ?? []).flatMap((item) => [
+      line(channelReceivableAccount(item.salesChannel.channelType), item.netReceivable, 0, "Channel receivable", sale.shopId),
+      line("5030", item.commissionAmount, 0, "Delivery commission expense", sale.shopId),
+    ]),
     line("4010", 0, netRevenue, "POS sales revenue", sale.shopId),
     line("2020", 0, sale.outputVat, "POS output VAT", sale.shopId),
+  ];
+}
+
+export function channelReceivableAccount(type: SalesChannelType) {
+  return type === "OWN_COD" ? "1050" : type === "DELIVERY_APP" ? "1060" : "1070";
+}
+
+export function settlementJournalLines(input: {
+  shopId: bigint; channelType: SalesChannelType; paymentDestination: SettlementPaymentDestination;
+  grossSettledAmount: Prisma.Decimal; feeAdjustment: Prisma.Decimal; netReceivedAmount: Prisma.Decimal;
+}): JournalLineDraft[] {
+  return [
+    line(input.paymentDestination === "CASH_HAND" ? "1010" : "1020", input.netReceivedAmount, 0, "Channel collection", input.shopId),
+    line("6060", input.feeAdjustment, 0, "Settlement fee adjustment", input.shopId),
+    line(channelReceivableAccount(input.channelType), 0, input.grossSettledAmount, "Channel receivable collection", input.shopId),
   ];
 }
 

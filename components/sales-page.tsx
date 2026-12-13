@@ -3,12 +3,13 @@
 import { useCompanyLabels } from "@/components/company-labels";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
-import type { SalesCardType } from "@/lib/sales-calc";
+import { calculateSales, type SalesCardType } from "@/lib/sales-calc";
+import { Prisma } from "@prisma/client";
 import type { ManagerSale, SaleRecord } from "@/lib/sales";
 import { formatSalesMoney, salesSettlementLabels } from "@/lib/sales-shared";
 import type { JsonSafe } from "@/lib/serialize";
@@ -16,8 +17,10 @@ import type { JsonSafe } from "@/lib/serialize";
 type Sale = JsonSafe<SaleRecord>;
 type SaleRow = Sale | JsonSafe<ManagerSale>;
 type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; status: string; settlementType: string; company: { companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null } };
-type Options = { shops: Shop[]; companies: Shop["company"][]; cardTypes: SalesCardType[] };
-type Summary = { gross: string; cash: string; card: string; mdr: string; settlement: string };
+type Channel = { id: string; nameEn: string; nameAr: string; channelType: string; commissionPercent: string };
+type Options = { shops: Shop[]; companies: Shop["company"][]; cardTypes: SalesCardType[]; channels: Channel[];
+  rates?: { type: SalesCardType; ratePct: string; vatPct: string }[] };
+type Summary = { gross: string; cash: string; card: string; mdr: string; settlement: string; channels: string; commission: string; vat: string; receivable: string };
 const types: SalesCardType[] = ["MADA", "VISA", "MASTERCARD", "AMEX", "OTHER"];
 const cardKeys = {
   MADA: ["madaGross", "madaRatePct"], VISA: ["visaGross", "visaRatePct"],
@@ -48,8 +51,8 @@ function errorText(code: string, ar: boolean) {
   return messages[code]?.[ar ? 1 : 0] ?? (ar ? "تعذر إكمال العملية. يرجى المحاولة مجددًا." : "Could not complete the request. Please try again.");
 }
 
-function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
-  shops: Shop[]; initial?: Sale; defaultShop?: string; onSaved: () => void; onCancel?: () => void;
+function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = false }: {
+  shops: Shop[]; initial?: Sale; defaultShop?: string; onSaved: () => void; onCancel?: () => void; manager?: boolean;
 }) {
   const { language } = useLanguage(), ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
@@ -61,11 +64,29 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [cardTypes, setCardTypes] = useState<SalesCardType[]>([]);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [rates, setRates] = useState<NonNullable<Options["rates"]>>([]);
+  const [channelValues, setChannelValues] = useState<Record<string, { amount: string; driverName: string; referenceNote: string }>>(() =>
+    Object.fromEntries((initial?.channelBreakdowns ?? []).map((item) => [item.salesChannelId, {
+      amount: item.grossAmount, driverName: item.driverName ?? "", referenceNote: item.referenceNote ?? "",
+    }])));
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [ratesLoading, setRatesLoading] = useState(!!shopId && !!saleDate);
   const [savedId, setSavedId] = useState("");
-  const data = JSON.stringify({ shopId, saleDate, cash, cards });
+  const data = JSON.stringify({ shopId, saleDate, cash, cards, channels: Object.entries(channelValues).map(([channelId, value]) => ({ channelId, ...value })) });
   const unavailable = types.filter((type) => !cardTypes.includes(type) && Number(cards[type]) > 0);
+  const unavailableChannels = Object.keys(channelValues).filter((id) => !channels.some((c) => c.id === id) && Number(channelValues[id].amount) > 0);
+  const preview = useMemo(() => {
+    try {
+      return { totals: calculateSales({ cash: cash || "0", cards: Object.fromEntries(types.map((type) => [type, {
+        amount: cards[type] || "0", ratePct: rates.find((r) => r.type === type)?.ratePct ?? "0", vatPct: "15",
+      }])) as Parameters<typeof calculateSales>[0]["cards"],
+      channels: channels.map((c) => ({ channelId: c.id, amount: channelValues[c.id]?.amount || "0", commissionPct: c.commissionPercent })) }), invalid: false };
+    } catch (cause) {
+      if (cause instanceof Error && ["INVALID_SALES_AMOUNT", "INVALID_SALES_RATE"].includes(cause.message)) return { totals: null, invalid: true };
+      throw cause;
+    }
+  }, [cash, cards, rates, channels, channelValues]);
   useEffect(() => {
     if (!shopId || !saleDate) return;
     const controller = new AbortController();
@@ -75,9 +96,10 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
         .then(async (response) => {
           if (!response.ok) throw new Error(await apiErrorText(response));
           return response.json() as Promise<Options>;
-        }).then(({ cardTypes: available }) => {
+        }).then(({ cardTypes: available, channels: availableChannels, rates: availableRates }) => {
           if (controller.signal.aborted) return;
           setCardTypes(available);
+          setChannels(availableChannels); setRates(availableRates ?? []);
           setOptionsFailed(false);
           setRatesLoading(false);
         }).catch((cause: unknown) => {
@@ -118,21 +140,48 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel }: {
       <button type="button" className="ms-2 underline" onClick={() => setCards((old) => ({ ...old, ...Object.fromEntries(unavailable.map((type) => [type, "0"])) }))}>
         {t("Clear unavailable amounts", "مسح المبالغ غير المتاحة")}</button>
     </div>}
+    {!ratesLoading && unavailableChannels.length > 0 && <div role="alert" className="text-status-danger">
+      {t("An entered channel is no longer active for this company.", "إحدى القنوات المدخلة لم تعد نشطة لهذه الشركة.")}
+      <button type="button" className="ms-2 underline" onClick={() => setChannelValues((old) => Object.fromEntries(Object.entries(old).filter(([id]) => !unavailableChannels.includes(id))))}>
+        {t("Clear unavailable amounts", "مسح المبالغ غير المتاحة")}</button></div>}
     <fieldset disabled={saving || !!savedId || ratesLoading} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <label>{t("Shop", "الفرع")}<select className={inputClass} required value={shopId} onChange={(e) => { setRatesLoading(!!e.target.value && !!saleDate); setShopId(e.target.value); }}>
+        <label>{t("Shop", "الفرع")}<select className={inputClass} required value={shopId} onChange={(e) => { setRatesLoading(!!e.target.value && !!saleDate); setShopId(e.target.value); setChannelValues({}); }}>
           <option value="">{t("Select shop", "اختر الفرع")}</option>{shops.filter((shop) => shop.status === "ACTIVE").map((shop) =>
             <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
         <label>{t("Sale date", "تاريخ المبيعات")}<input className={inputClass} type="date" required value={saleDate} onChange={(e) => { setRatesLoading(!!e.target.value && !!shopId); setSaleDate(e.target.value); }} /></label>
-        <label>{t("Cash (SAR)", "النقد (ر.س)")}<input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={cash} onChange={(e) => setCash(e.target.value)} /></label>
+        <label>{t("Cash (SAR)", "النقد (ر.س)")}<input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0" step="0.01" required value={cash} onChange={(e) => setCash(e.target.value)} /></label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{cardTypes.map((type) =>
         <label key={type} className="rounded border border-border p-3 font-semibold">{type}
-          <input className={inputClass} type="number" inputMode="decimal" min="0" step="0.01" required value={cards[type]} onChange={(e) => setCards({ ...cards, [type]: e.target.value })} /></label>)}</div>
+          <input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0" step="0.01" required value={cards[type]} onChange={(e) => setCards({ ...cards, [type]: e.target.value })} /></label>)}</div>
+      {channels.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{channels.map((channel) => {
+        const value = channelValues[channel.id] ?? { amount: "0", driverName: "", referenceNote: "" };
+        const line = preview.totals?.channels.find((item) => item.channelId === channel.id);
+        const change = (key: keyof typeof value, text: string) => setChannelValues((old) => ({ ...old, [channel.id]: { ...value, [key]: text } }));
+        return <div key={channel.id} className="space-y-2 rounded-lg border border-border p-3">
+          <label className="font-semibold">{ar ? channel.nameAr : channel.nameEn}
+            <input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0" step="0.01" required value={value.amount} onChange={(e) => change("amount", e.target.value)} /></label>
+          <p className="text-sm text-muted tabular-nums">{t("Commission", "العمولة")}: {channel.commissionPercent}% · {line?.commission ?? "—"} {t("SAR", "ر.س")}</p>
+          <p className="text-sm tabular-nums">{t("Net receivable", "صافي المستحق")}: {line?.netReceivable ?? "—"} {t("SAR", "ر.س")}</p>
+          {channel.channelType === "OWN_COD" && <label className="block text-sm">{t("Driver name", "اسم السائق")}<input className={inputClass} maxLength={150} value={value.driverName} onChange={(e) => change("driverName", e.target.value)} /></label>}
+          <label className="block text-sm">{t("Reference / note", "مرجع / ملاحظة")}<input className={inputClass} maxLength={300} value={value.referenceNote} onChange={(e) => change("referenceNote", e.target.value)} /></label>
+        </div>;
+      })}</div>}
     </fieldset>
+    {preview.invalid && <p role="alert" className="text-status-danger">{errorText("INVALID_SALES_AMOUNT", ar)}</p>}
+    {preview.totals && !ratesLoading && <div className="grid gap-2 rounded-lg bg-background p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+      {[[t("Gross total sales", "إجمالي المبيعات"), preview.totals.totalGross],
+        [t("Delivery commissions", "عمولات التوصيل"), preview.totals.channelCommission],
+        [t("Sales before VAT", "المبيعات قبل الضريبة"), preview.totals.netSales],
+        [t("Output VAT", "ضريبة المخرجات"), preview.totals.outputVat],
+        [manager ? t("Net after delivery commissions", "الصافي بعد عمولات التوصيل") : t("Net receivable", "صافي المستحق"),
+          new Prisma.Decimal(preview.totals.cash).plus(preview.totals.netSettlement).plus(preview.totals.channelNetReceivable).toFixed(2)]]
+        .map(([label, value]) => <p key={label}>{label}<strong className="mt-1 block tabular-nums">{formatSalesMoney(value)} {t("SAR", "ر.س")}</strong></p>)}
+    </div>}
     <label className="block">{t("Z-report", "تقرير الإقفال")}
       <input className={inputClass} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-    <div className="flex flex-wrap gap-2"><button className={buttonClass} type="submit" disabled={saving || ratesLoading || (!savedId && (optionsFailed || unavailable.length > 0))}>{saving ? t("Saving...", "جارٍ الحفظ...") : savedId ? t("Retry upload", "إعادة رفع الملف") : t("Save sale", "حفظ المبيعات")}</button>
+    <div className="flex flex-wrap gap-2"><button className={buttonClass} type="submit" disabled={saving || ratesLoading || (!savedId && (preview.invalid || optionsFailed || unavailable.length > 0 || unavailableChannels.length > 0))}>{saving ? t("Saving...", "جارٍ الحفظ...") : savedId ? t("Retry upload", "إعادة رفع الملف") : t("Save sale", "حفظ المبيعات")}</button>
       {onCancel && <button className={buttonClass} type="button" onClick={onCancel} disabled={saving}>{t("Close", "إغلاق")}</button>}</div>
   </form>;
 }
@@ -161,14 +210,14 @@ export function SalesPage({ manager }: { manager: boolean }) {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams({ scope, shopId, from, to, status, settlementType: settlement, search });
+    const query = new URLSearchParams(manager ? { shopId: selectedShop?.id ?? "" } : { scope, shopId, from, to, status, settlementType: settlement, search });
     fetch(`/api/sales?${query}`, { cache: "no-store", signal: controller.signal }).then(async (response) => {
       if (!response.ok) throw new Error(await apiErrorText(response));
       return response.json() as Promise<{ rows: SaleRow[]; summary: Summary | null }>;
     }).then((result) => { if (!controller.signal.aborted) { setRows(result.rows); setSummary(result.summary); setLoading(false); } })
       .catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load sales:", cause); setError(cause instanceof Error ? cause.message : "LOAD_FAILED"); setRows([]); setSummary(null); setLoading(false); } });
     return () => controller.abort();
-  }, [scope, shopId, from, to, status, settlement, search, revision]);
+  }, [scope, shopId, from, to, status, settlement, search, revision, manager, selectedShop?.id]);
   async function lock(sale: SaleRow) {
     if (!window.confirm(t("Lock this sale? It cannot be edited afterwards.", "هل تريد إقفال السجل؟ لا يمكن تعديله بعد ذلك."))) return;
     try {
@@ -197,14 +246,22 @@ export function SalesPage({ manager }: { manager: boolean }) {
     { key: "date", header: t("Date", "التاريخ") }, { key: "shop", header: t("Shop", "الفرع") },
     ...(!manager ? [{ key: "company", header: t("VAT company", "الشركة الضريبية") }] : []), { key: "gross", header: t("Gross", "الإجمالي") },
     { key: "cash", header: t("Cash", "النقد") }, ...(!manager ? [{ key: "card", header: t("Bank receivable", "المستحق البنكي") }] : []), { key: "status", header: t("Status", "الحالة") },
+    ...(!manager ? [{ key: "channels", header: t("Channel sales", "مبيعات القنوات") },
+      { key: "commission", header: t("Delivery commissions", "عمولات التوصيل") },
+      { key: "vat", header: t("Output VAT", "ضريبة المخرجات") }, { key: "receivable", header: t("Net receivable", "صافي المستحق") }] : []),
   ];
   const exportRows = rows.map((row) => ({ date: row.saleDate.slice(0, 10), shop: `${row.shop.shopCode} — ${ar ? row.shop.nameAr : row.shop.nameEn}`,
     company: "company" in row ? (ar ? row.company.nameAr : row.company.nameEn) : "", gross: formatSalesMoney(row.totalGross), cash: formatSalesMoney(row.cashAmt), card: "netSettlement" in row ? formatSalesMoney(row.netSettlement) : "",
-    status: row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح") }));
+    status: row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح"),
+    channels: "channelGross" in row ? formatSalesMoney(row.channelGross) : "", commission: "channelCommission" in row ? formatSalesMoney(row.channelCommission) : "",
+    vat: "outputVat" in row ? formatSalesMoney(row.outputVat) : "",
+    receivable: "netSettlement" in row ? formatSalesMoney(new Prisma.Decimal(row.cashAmt).plus(row.netSettlement).plus(row.channelGross).minus(row.channelCommission).toFixed(2)) : "",
+  }));
   const company = scope === "all" ? undefined : companies.find((item) => item.companySlot === (scope === "slot1" ? 1 : 2));
-  const table = <table className="w-full border-collapse text-start text-sm"><thead><tr>{columns.map((col) => <th key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2 text-start">{col.header}</th>)}
+  const numericColumns = ["gross", "cash", "card", "channels", "commission", "vat", "receivable"];
+  const table = <table className="w-full border-collapse text-start text-sm tabular-nums"><thead><tr>{columns.map((col) => <th key={col.key} data-print-numeric={numericColumns.includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2 text-start">{col.header}</th>)}
     <th className="border-b border-border p-2 text-start print:hidden">{t("Actions", "الإجراءات")}</th></tr></thead><tbody>
-    {rows.map((row, i) => <tr key={row.id}>{columns.map((col) => <td key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2">{exportRows[i][col.key as keyof typeof exportRows[number]]}</td>)}
+    {rows.map((row, i) => <tr key={row.id}>{columns.map((col) => <td key={col.key} data-print-numeric={numericColumns.includes(col.key) ? "" : undefined} data-print-code={col.key === "date" ? "" : undefined} className="border-b border-border p-2">{exportRows[i][col.key as keyof typeof exportRows[number]]}</td>)}
       <td className="border-b border-border p-2 print:hidden"><div className="flex flex-wrap gap-2">
         {!manager && <Link className="underline" href={`/sales/${row.id}`}>{t("Open", "فتح")}</Link>}
         {!manager && "company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button>
@@ -215,7 +272,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
         }} /></label>}
       </div></td></tr>)}
     {!rows.length && <tr><td className="p-3" colSpan={columns.length + 1}>{loading ? t("Loading...", "جارٍ التحميل...") : t("No sales found.", "لا توجد مبيعات.")}</td></tr>}
-    </tbody>{!manager && summary && <tfoot className="hidden print:table-footer-group"><tr>{columns.map((col) => <td key={col.key} data-print-numeric={["gross", "cash", "card"].includes(col.key) ? "" : undefined} className="border-t p-2 font-bold">{col.key === "date" ? t("Total", "الإجمالي") : col.key === "gross" ? formatSalesMoney(summary.gross) : col.key === "cash" ? formatSalesMoney(summary.cash) : col.key === "card" ? formatSalesMoney(summary.settlement) : ""}</td>)}<td className="print:hidden" /></tr></tfoot>}</table>;
+    </tbody>{!manager && summary && <tfoot className="hidden print:table-footer-group"><tr>{columns.map((col) => <td key={col.key} data-print-numeric={numericColumns.includes(col.key) ? "" : undefined} className="border-t p-2 font-bold">{col.key === "date" ? t("Total", "الإجمالي") : col.key === "card" ? formatSalesMoney(summary.settlement) : col.key in summary ? formatSalesMoney(summary[col.key as keyof Summary]) : ""}</td>)}<td className="print:hidden" /></tr></tfoot>}</table>;
   const excel = async () => {
     try { await exportToXlsx({ columns, rows: exportRows, fileName: "daily-sales", sheetName: "Daily sales" }); }
     catch (cause) { console.error("Could not export sales:", cause); setError("EXPORT_FAILED"); }
@@ -227,21 +284,27 @@ export function SalesPage({ manager }: { manager: boolean }) {
         <button className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
     {error && <p role="alert" className="mb-4 text-status-danger">{errorText(error, ar)}</p>}
     {editing && shops.length > 0 && <SaleForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id}
-      shops={shops} initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined}
+      shops={shops} manager={manager} initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined}
       onSaved={() => { setError(""); setEditing(manager ? "new" : null); refresh(); }} onCancel={manager ? undefined : () => setEditing(null)} />}
     {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)} onClick={() => { setScope(item); setShopId(""); }} className={`max-w-56 truncate rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
-      {summary && <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement]].map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3"><p>{label}</p><strong>{formatSalesMoney(amount)} SAR</strong></div>)}</div>}</>}
-    <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      {summary && <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement],
+        [t("Channel sales", "مبيعات القنوات"), summary.channels], [t("Delivery commissions", "عمولات التوصيل"), summary.commission],
+        [t("Output VAT", "ضريبة المخرجات"), summary.vat], [t("Net receivable", "صافي المستحق"), summary.receivable]]
+        .map(([label, amount]) => <div key={label} className="rounded border border-border bg-surface p-3"><p>{label}</p><strong className="tabular-nums">{formatSalesMoney(amount)} SAR</strong></div>)}</div>}</>}
+    {!manager && <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shopId} onChange={(e) => setShopId(e.target.value)}><option value="">{manager ? t("All assigned shops", "كل الفروع المعينة") : t("All shops", "كل الفروع")}</option>{shops.filter((shop) => scope === "all" || shop.company.companySlot === (scope === "slot1" ? 1 : 2)).map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
       <label>{t("From", "من")}<input className={inputClass} type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
       <label>{t("To", "إلى")}<input className={inputClass} type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
       {!manager && <><label>{t("Status", "الحالة")}<select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("All", "الكل")}</option><option value="OPEN">{t("Open", "مفتوح")}</option><option value="LOCKED">{t("Locked", "مقفل")}</option></select></label>
         <label>{t("Settlement type", "نوع التسوية")}<select className={inputClass} value={settlement} onChange={(e) => setSettlement(e.target.value)}><option value="">{t("All", "الكل")}</option>{Object.entries(salesSettlementLabels).map(([key, label]) => <option key={key} value={key}>{label[ar ? 1 : 0]}</option>)}</select></label></>}
       <label>{t("Search", "بحث")}<input className={inputClass} value={search} maxLength={200} onChange={(e) => setSearch(e.target.value)} /></label>
-    </div>
+    </div>}
+    {manager && <h2 className="mb-3 font-semibold">{t("Latest 5 submissions", "آخر ٥ إدخالات")}</h2>}
     <div className="overflow-x-auto rounded border border-border bg-surface">{table}</div>
     {!manager && <div className="print-only"><PrintLayout title={`${t("Daily sales", "المبيعات اليومية")} — ${scope === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(scope === "slot1" ? 1 : 2)}`} company={company} consolidated={scope === "all"}
       subtitle={[shops.find((shop) => shop.id === shopId)?.shopCode, from, to].filter(Boolean).join(" · ")}>
-      {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement]].map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} SAR</span>)}</div>}{table}</PrintLayout></div>}
+      {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement],
+        [t("Delivery commissions", "عمولات التوصيل"), summary.commission], [t("Output VAT", "ضريبة المخرجات"), summary.vat], [t("Net receivable", "صافي المستحق"), summary.receivable]]
+        .map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} SAR</span>)}</div>}{table}</PrintLayout></div>}
   </section>;
 }

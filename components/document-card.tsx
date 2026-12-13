@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass } from "@/components/company-shared";
 
-export function DocumentCard({ label, file, url, allowPdf = false, onChoose, onRemove }: {
+export function DocumentCard({ label, file, url, allowPdf = false, galleryLabel, onChoose, onRemove }: {
   label: string; file?: File | null; url?: string | null; allowPdf?: boolean;
+  galleryLabel?: string;
   onChoose: (file: File) => void; onRemove: () => void;
 }) {
   const { language } = useLanguage(), ar = language === "ar";
@@ -37,7 +38,7 @@ export function DocumentCard({ label, file, url, allowPdf = false, onChoose, onR
     <input ref={gallery} type="file" accept={`image/png,image/jpeg,image/webp${allowPdf ? ",application/pdf" : ""}`} hidden onChange={selected} />
     {choosing && <div role="dialog" aria-label={label} className="absolute inset-1 z-10 flex flex-col items-stretch justify-center gap-2 rounded-lg border border-brand-gold bg-surface p-3 shadow-lg">
       <button type="button" className={buttonClass} onClick={() => { setChoosing(false); camera.current?.click(); }}>{ar ? "الكاميرا" : "Camera"}</button>
-      <button type="button" className={buttonClass} onClick={() => { setChoosing(false); gallery.current?.click(); }}>{allowPdf ? (ar ? "المعرض / ملف" : "Gallery / File") : (ar ? "المعرض" : "Gallery")}</button>
+      <button type="button" className={buttonClass} onClick={() => { setChoosing(false); gallery.current?.click(); }}>{galleryLabel ?? (allowPdf ? (ar ? "المعرض / ملف" : "Gallery / File") : (ar ? "المعرض" : "Gallery"))}</button>
       <button type="button" className={buttonClass} onClick={() => setChoosing(false)}>{ar ? "إلغاء" : "Cancel"}</button>
     </div>}
   </div>;

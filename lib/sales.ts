@@ -17,6 +17,7 @@ export const salesSelect = {
   otherCardGross: true, otherRatePct: true, totalGross: true, outputVat: true,
   totalMdrFee: true, mdrInputVat: true, netSettlement: true, zReportPdfUrl: true,
   isLocked: true, postedBy: true, createdAt: true,
+  channelGross: true, channelCommission: true, channelBreakdowns: { select: channelBreakdownSelect },
   shop: { select: { shopCode: true, nameEn: true, nameAr: true, settlementType: true } },
   company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } },
 } satisfies Prisma.DailyPosSaleSelect;
@@ -26,10 +27,10 @@ export function managerSale(sale: SaleRecord) {
     id: sale.id, shopId: sale.shopId, saleDate: sale.saleDate, cashAmt: sale.cashAmt,
     madaGross: sale.madaGross, visaGross: sale.visaGross, mcGross: sale.mcGross,
     amexGross: sale.amexGross, otherCardGross: sale.otherCardGross,
-    totalGross: sale.totalGross, channelGross: sale.channelGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
-    channelBreakdowns: sale.channelBreakdowns.map((item) => ({ salesChannelId: item.salesChannelId, grossAmount: item.grossAmount,
+    totalGross: sale.totalGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
+    ...(sale.channelBreakdowns.length ? { channels: sale.channelBreakdowns.map((item) => ({ salesChannelId: item.salesChannelId, grossAmount: item.grossAmount,
       driverName: item.driverName, referenceNote: item.referenceNote,
-      salesChannel: { nameEn: item.salesChannel.nameEn, nameAr: item.salesChannel.nameAr, channelType: item.salesChannel.channelType } })),
+      salesChannel: { nameEn: item.salesChannel.nameEn, nameAr: item.salesChannel.nameAr, channelType: item.salesChannel.channelType } })) } : {}),
     shop: { shopCode: sale.shop.shopCode, nameEn: sale.shop.nameEn, nameAr: sale.shop.nameAr },
   };
 }
@@ -105,6 +106,7 @@ export async function latestSalesRates(tx: Prisma.TransactionClient, companyId: 
 
 export async function calculateSale(tx: Prisma.TransactionClient, companyId: bigint, sale: ReturnType<typeof parseSale>) {
   const rates = await latestSalesRates(tx, companyId, sale.saleDate);
+  if (sale.channels.length) await tx.$queryRaw`SELECT id FROM sales_channels WHERE company_id = ${companyId} AND is_active = TRUE ORDER BY id FOR SHARE`;
   const channels = sale.channels.length ? await activeSalesChannels(tx, companyId) : [];
   return calculateSaleWithRates(sale, rates, channels);
 }
@@ -121,7 +123,7 @@ export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates
     }
     cards[type] = { amount, ratePct: rate?.ratePct ?? "0", vatPct: "15" };
   }
-  const channelLines = [];
+  const channelLines: (ReturnType<typeof parseSale>["channels"][number] & { commissionPct: string })[] = [];
   for (const item of sale.channels) {
     if (!/^\d{1,13}(?:\.\d{1,2})?$/.test(item.amount)) throw new ApiError(400, "INVALID_SALES_AMOUNT");
     if (!new Prisma.Decimal(item.amount).greaterThan(0)) continue;
@@ -149,7 +151,9 @@ export function calculateSaleWithRates(sale: ReturnType<typeof parseSale>, rates
 
 export async function replaceChannelBreakdowns(tx: Prisma.TransactionClient, saleId: bigint, sale: Awaited<ReturnType<typeof calculateSale>>) {
   await tx.dailySaleChannelBreakdown.deleteMany({ where: { dailySaleId: saleId } });
-  if (sale.breakdowns.length) await tx.dailySaleChannelBreakdown.createMany({ data: sale.breakdowns.map((item) => ({ ...item, dailySaleId: saleId })) });
+  if (sale.breakdowns.length) await tx.dailySaleChannelBreakdown.createMany({ data: sale.breakdowns.map((item) => ({
+    ...item, dailySaleId: saleId, settlementStatus: new Prisma.Decimal(item.netReceivable).isZero() ? "SETTLED" : "PENDING",
+  })) });
 }
 
 export function saleData(sale: Awaited<ReturnType<typeof calculateSale>>) {

@@ -105,6 +105,10 @@ export function calculateCashFlow(lines: ReportLedgerLine[], from: string, to: s
   const inflows = total(period, () => true, "debit");
   const outflows = total(period, () => true, "credit");
   const netChange = inflows.minus(outflows);
+  const receivableLines = lines.filter((line) => ["1050", "1060", "1070"].includes(line.accountCode));
+  const openingReceivables = receivableLines.filter((line) => line.entryDate < from).reduce((sum, line) => sum.plus(normalBalance(line)), zero());
+  const receivableChange = receivableLines.filter((line) => line.entryDate >= from && line.entryDate <= to)
+    .reduce((sum, line) => sum.plus(normalBalance(line)), zero());
   return {
     rows: [
       { key: "opening", value: money(opening) },
@@ -112,6 +116,11 @@ export function calculateCashFlow(lines: ReportLedgerLine[], from: string, to: s
       { key: "outflows", value: money(outflows) },
       { key: "netChange", value: money(netChange) },
       { key: "closing", value: money(opening.plus(netChange)) },
+      ...(receivableLines.length ? [
+        { key: "openingReceivables", value: money(openingReceivables) },
+        { key: "receivableChange", value: money(receivableChange) },
+        { key: "closingReceivables", value: money(openingReceivables.plus(receivableChange)) },
+      ] : []),
     ],
     totals: { opening: money(opening), inflows: money(inflows), outflows: money(outflows), netChange: money(netChange), closing: money(opening.plus(netChange)) },
   };

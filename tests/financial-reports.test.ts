@@ -44,6 +44,24 @@ test("cash flow includes opening balances and period debit/credit movements", ()
   assert.deepEqual(result.totals, { opening: "100.00", inflows: "50.00", outflows: "20.00", netChange: "30.00", closing: "130.00" });
 });
 
+test("delivery commission P&L and channel receivables reconcile without treating unpaid sales as cash", () => {
+  const lines = [
+    line({ accountCode: "1060", accountType: "ASSET", debit: "78", credit: "30" }),
+    line({ accountCode: "1010", accountType: "ASSET", debit: "28", credit: "0" }),
+    line({ accountCode: "5030", accountType: "COGS", debit: "22", credit: "0" }),
+    line({ accountCode: "6060", accountType: "EXPENSE", debit: "2", credit: "0" }),
+    line({ accountCode: "4010", accountType: "REVENUE", debit: "0", credit: "86.96" }),
+    line({ accountCode: "2020", accountType: "LIABILITY", debit: "0", credit: "13.04" }),
+  ];
+  const pnl = calculateProfitAndLoss(lines);
+  assert.equal(pnl.totals.cogs, "22.00"); assert.equal(pnl.totals.netProfit, "62.96");
+  const sheet = calculateBalanceSheet(lines);
+  assert.equal(sheet.rows.find((r) => r.accountCode === "1060")?.balance, "48.00");
+  assert.equal(sheet.totals.assets, sheet.totals.liabilitiesAndEquity);
+  const flow = calculateCashFlow(lines, "2026-03-01", "2026-03-31");
+  assert.equal(flow.totals.inflows, "28.00"); assert.equal(flow.rows.find((r) => r.key === "closingReceivables")?.value, "48.00");
+});
+
 test("VAT summary nets input VAT against output VAT using posted account sides", () => {
   const result = calculateVatSummary([
     line({ accountCode: "2020", accountType: "LIABILITY", debit: "1.00", credit: "15.00" }),
