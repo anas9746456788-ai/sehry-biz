@@ -5,7 +5,7 @@ import { COOKIE_NAME, getSessionFromToken } from "@/lib/auth";
 const ADMIN_ONLY_PATHS = [
   "/accounting", "/alerts", "/bills", "/companies", "/employee-id-cards", "/employee-labels",
   "/expenses", "/payroll", "/partners", "/reports", "/sales", "/shops", "/staff-ledger",
-  "/suppliers", "/users", "/vehicles", "/settings/lookups", "/settlements",
+  "/suppliers", "/users", "/vehicles", "/settings/lookups", "/settlements", "/cash-control",
 ];
 
 function isAdminOnlyPath(pathname: string): boolean {

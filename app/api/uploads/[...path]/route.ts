@@ -16,6 +16,15 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
       });
       if (!settlement) throw new ApiError(404, "NOT_FOUND");
     }
+    if (parts[0] === "deposits") {
+      const deposit = await prisma.cashDeposit.findFirst({
+        where: { slipImageUrl: `/api/uploads/${parts.join("/")}` }, select: { shopId: true },
+      });
+      if (!deposit) throw new ApiError(404, "NOT_FOUND");
+      if (user.role !== "FULL_ACCESS_ADMIN" && !(await prisma.userShopAssignment.count({
+        where: { userId: BigInt(user.id), shopId: deposit.shopId },
+      }))) throw new ApiError(403, "ACCESS_DENIED");
+    }
     if (parts[0] === "vehicles") {
       if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
       const url = `/api/uploads/${parts.join("/")}`;

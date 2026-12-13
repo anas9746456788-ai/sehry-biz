@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ApiError, apiError } from "@/lib/api";
 import { parseId } from "@/lib/auth";
+import { calculateCashVariance, cashVarianceStatus, expectedCash, isCashAmount, varianceNoteRequired } from "@/lib/cash-control-calc";
 import { calculateSales, salesCardTypes, type SalesAmounts } from "@/lib/sales-calc";
 import { serializeForJson } from "@/lib/serialize";
 
@@ -16,6 +17,7 @@ export const salesSelect = {
   mcGross: true, mcRatePct: true, amexGross: true, amexRatePct: true,
   otherCardGross: true, otherRatePct: true, totalGross: true, outputVat: true,
   totalMdrFee: true, mdrInputVat: true, netSettlement: true, zReportPdfUrl: true,
+  actualCashCounted: true, cashVariance: true, varianceNote: true,
   isLocked: true, postedBy: true, createdAt: true,
   channelGross: true, channelCommission: true, channelBreakdowns: { select: channelBreakdownSelect },
   shop: { select: { shopCode: true, nameEn: true, nameAr: true, settlementType: true } },
@@ -28,6 +30,7 @@ export function managerSale(sale: SaleRecord) {
     madaGross: sale.madaGross, visaGross: sale.visaGross, mcGross: sale.mcGross,
     amexGross: sale.amexGross, otherCardGross: sale.otherCardGross,
     totalGross: sale.totalGross, zReportPdfUrl: sale.zReportPdfUrl, isLocked: sale.isLocked,
+    actualCashCounted: sale.actualCashCounted, cashVariance: sale.cashVariance, varianceNote: sale.varianceNote,
     ...(sale.channelBreakdowns.length ? { channels: sale.channelBreakdowns.map((item) => ({ salesChannelId: item.salesChannelId, grossAmount: item.grossAmount,
       driverName: item.driverName, referenceNote: item.referenceNote,
       salesChannel: { nameEn: item.salesChannel.nameEn, nameAr: item.salesChannel.nameAr, channelType: item.salesChannel.channelType } })) } : {}),
@@ -80,7 +83,33 @@ export function parseSale(body: unknown) {
     return { channelId: salesId(item.channelId), amount: item.amount, driverName: driverName || null, referenceNote: referenceNote || null };
   });
   if (new Set(channels.map((item) => item.channelId.toString())).size !== channels.length) throw new ApiError(400, "INVALID_INPUT");
-  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), cash: value.cash, cards: parsed, channels };
+  let actualCashCounted: string | null | undefined;
+  if (value.actualCashCounted === undefined) actualCashCounted = undefined;
+  else if (value.actualCashCounted === null || value.actualCashCounted === "") actualCashCounted = null;
+  else if (typeof value.actualCashCounted === "string" && isCashAmount(value.actualCashCounted)) actualCashCounted = value.actualCashCounted;
+  else throw new ApiError(400, "INVALID_CASH_COUNT");
+  if (value.varianceNote !== undefined && value.varianceNote !== null && typeof value.varianceNote !== "string") throw new ApiError(400, "INVALID_INPUT");
+  const note = typeof value.varianceNote === "string" ? value.varianceNote.trim() : value.varianceNote === null ? null : undefined;
+  if (note && note.length > 300) throw new ApiError(400, "INVALID_INPUT");
+  return { shopId: salesId(value.shopId), saleDate: salesDate(value.saleDate), cash: value.cash, cards: parsed, channels,
+    actualCashCounted, varianceNote: note === undefined ? undefined : note || null };
+}
+
+export async function branchCashExpenseTotal(tx: Prisma.TransactionClient, shopId: bigint, date: Date) {
+  const result = await tx.companyExpense.aggregate({ where: { shopId, paymentMethod: "CASH", expenseDate: date }, _sum: { totalAmount: true } });
+  return result._sum.totalAmount ?? new Prisma.Decimal(0);
+}
+
+/** Server-side cash count snapshot. Omitted fields keep the previous values (legacy edits stay untouched). */
+export async function cashCountData(tx: Prisma.TransactionClient, input: ReturnType<typeof parseSale>,
+  previous?: { actualCashCounted: Prisma.Decimal | null; varianceNote: string | null }) {
+  const actual = input.actualCashCounted === undefined ? previous?.actualCashCounted?.toFixed(2) ?? null : input.actualCashCounted;
+  const note = input.varianceNote === undefined ? previous?.varianceNote ?? null : input.varianceNote;
+  if (actual === null) return { actualCashCounted: null, cashVariance: null, varianceNote: null };
+  const expected = expectedCash(input.cash, await branchCashExpenseTotal(tx, input.shopId, input.saleDate));
+  const { variance } = calculateCashVariance(actual, expected);
+  if (varianceNoteRequired(variance) && !note) throw new ApiError(400, "VARIANCE_NOTE_REQUIRED");
+  return { actualCashCounted: actual, cashVariance: variance, varianceNote: note };
 }
 
 export type ActiveSalesChannel = { id: bigint; commissionPercent: Prisma.Decimal };
@@ -196,6 +225,18 @@ export async function auditSale(tx: Prisma.TransactionClient, userId: bigint, ac
     userId, tableName: "daily_pos_sales", recordId: sale.id, action,
     ...(old ? { oldValuesJson: serializeForJson(old) as Prisma.InputJsonObject } : {}),
     newValuesJson: serializeForJson(sale) as Prisma.InputJsonObject,
+  } });
+}
+
+export async function auditCashVariance(tx: Prisma.TransactionClient, userId: bigint, sale: SaleRecord, old?: SaleRecord) {
+  if (sale.cashVariance === null || sale.actualCashCounted === null) return;
+  if (old?.cashVariance && old.actualCashCounted && old.cashVariance.equals(sale.cashVariance) &&
+    old.actualCashCounted.equals(sale.actualCashCounted) && old.varianceNote === sale.varianceNote) return;
+  await tx.auditLog.create({ data: {
+    userId, tableName: "daily_pos_sales", recordId: sale.id, action: "CASH_VARIANCE",
+    ...(old?.cashVariance ? { oldValuesJson: { actualCashCounted: old.actualCashCounted?.toFixed(2) ?? null, cashVariance: old.cashVariance.toFixed(2), varianceNote: old.varianceNote } } : {}),
+    newValuesJson: { actualCashCounted: sale.actualCashCounted.toFixed(2), cashVariance: sale.cashVariance.toFixed(2),
+      varianceNote: sale.varianceNote, status: cashVarianceStatus(sale.cashVariance) },
   } });
 }
 

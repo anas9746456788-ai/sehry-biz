@@ -5,7 +5,7 @@ import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { postSale } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
-import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, replaceChannelBreakdowns, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertSalesShop, auditCashVariance, auditSale, calculateSale, cashCountData, managerSale, parseSale, replaceChannelBreakdowns, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
 
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
@@ -43,12 +43,13 @@ export async function PATCH(request: Request, context: Context) {
         if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
         calculated = await calculateSale(tx, shop.companyId, input);
         await tx.dailySaleChannelBreakdown.deleteMany({ where: { dailySaleId: id } });
-        data = { ...saleData(calculated), companyId: shop.companyId };
+        data = { ...saleData(calculated), ...(await cashCountData(tx, input, old)), companyId: shop.companyId };
       } else data = { isLocked: true };
       await tx.dailyPosSale.update({ where: { id }, data, select: { id: true } });
       if (calculated) await replaceChannelBreakdowns(tx, id, calculated);
       const sale = await tx.dailyPosSale.findUniqueOrThrow({ where: { id }, select: salesSelect });
       await auditSale(tx, BigInt(user.id), locking ? "SALE_LOCKED" : "SALE_UPDATED", sale, old);
+      if (!locking) await auditCashVariance(tx, BigInt(user.id), sale, old);
       if (locking) await postSale(tx, sale.id, BigInt(user.id));
       return sale;
     });
@@ -67,6 +68,7 @@ export async function DELETE(request: Request, context: Context) {
       const old = await tx.dailyPosSale.findUnique({ where: { id }, select: salesSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
       if (old.isLocked) throw new ApiError(409, "SALE_LOCKED");
+      if (await tx.cashDeposit.count({ where: { dailySaleId: id } })) throw new ApiError(409, "SALE_HAS_DEPOSITS");
       await tx.dailyPosSale.delete({ where: { id } });
       await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "daily_pos_sales", recordId: id,
         action: "SALE_DELETED", oldValuesJson: serializeForJson(old) as Prisma.InputJsonObject } });

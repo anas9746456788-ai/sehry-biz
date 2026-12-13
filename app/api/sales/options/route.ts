@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { ApiError } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { activeSalesChannels, latestSalesRates, salesDate, salesError, salesId } from "@/lib/sales";
+import { activeSalesChannels, branchCashExpenseTotal, latestSalesRates, salesDate, salesError, salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 
 export async function GET(request: Request) {
@@ -27,13 +27,15 @@ export async function GET(request: Request) {
     let cardTypes: string[] = [];
     let channels: Awaited<ReturnType<typeof activeSalesChannels>> = [];
     let rates: Awaited<ReturnType<typeof latestSalesRates>> = [];
+    let branchCashExpenses = "0.00";
     if (shopId && dateValue) {
       const shop = shops.find((entry) => entry.id === shopId);
       if (!shop) throw new ApiError(manager ? 403 : 404, manager ? "ACCESS_DENIED" : "NOT_FOUND");
       rates = await latestSalesRates(prisma, shop.companyId, salesDate(dateValue));
       cardTypes = rates.map((rate) => rate.type);
       channels = await activeSalesChannels(prisma, shop.companyId);
+      branchCashExpenses = (await branchCashExpenseTotal(prisma, shop.id, salesDate(dateValue))).toFixed(2);
     }
-    return jsonResponse({ shops, cardTypes, companies, channels, ...(!manager ? { rates } : {}) }, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse({ shops, cardTypes, companies, channels, branchCashExpenses, ...(!manager ? { rates } : {}) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return salesError(error); }
 }

@@ -102,9 +102,20 @@ export function calculateCashFlow(lines: ReportLedgerLine[], from: string, to: s
   const cashLines = lines.filter((line) => cashCodes.has(line.accountCode));
   const opening = cashLines.filter((line) => line.entryDate < from).reduce((sum, line) => sum.plus(normalBalance(line)), zero());
   const period = cashLines.filter((line) => line.entryDate >= from && line.entryDate <= to);
-  const inflows = total(period, () => true, "debit");
-  const outflows = total(period, () => true, "credit");
+  // Cash in hand -> bank deposits move money between cash accounts; exclude them from receipts and payments.
+  const vouchers = new Map<string, { bankIn: Prisma.Decimal; handOut: Prisma.Decimal }>();
+  for (const line of period) {
+    const key = `${line.companyId}:${line.voucherNo}`;
+    const item = vouchers.get(key) ?? { bankIn: zero(), handOut: zero() };
+    if (line.accountCode === "1020") item.bankIn = item.bankIn.plus(line.debit);
+    if (line.accountCode === "1010") item.handOut = item.handOut.plus(line.credit);
+    vouchers.set(key, item);
+  }
+  const bankDeposits = [...vouchers.values()].reduce((sum, item) => sum.plus(Prisma.Decimal.min(item.bankIn, item.handOut)), zero());
+  const inflows = total(period, () => true, "debit").minus(bankDeposits);
+  const outflows = total(period, () => true, "credit").minus(bankDeposits);
   const netChange = inflows.minus(outflows);
+  const balanceOf = (code: string) => cashLines.filter((line) => line.accountCode === code && line.entryDate <= to).reduce((sum, line) => sum.plus(normalBalance(line)), zero());
   const receivableLines = lines.filter((line) => ["1050", "1060", "1070"].includes(line.accountCode));
   const openingReceivables = receivableLines.filter((line) => line.entryDate < from).reduce((sum, line) => sum.plus(normalBalance(line)), zero());
   const receivableChange = receivableLines.filter((line) => line.entryDate >= from && line.entryDate <= to)
@@ -116,6 +127,9 @@ export function calculateCashFlow(lines: ReportLedgerLine[], from: string, to: s
       { key: "outflows", value: money(outflows) },
       { key: "netChange", value: money(netChange) },
       { key: "closing", value: money(opening.plus(netChange)) },
+      ...(bankDeposits.gt(0) ? [{ key: "cashDepositedToBank", value: money(bankDeposits) }] : []),
+      { key: "closingCashInHand", value: money(balanceOf("1010")) },
+      { key: "closingBank", value: money(balanceOf("1020")) },
       ...(receivableLines.length ? [
         { key: "openingReceivables", value: money(openingReceivables) },
         { key: "receivableChange", value: money(receivableChange) },

@@ -54,6 +54,7 @@ async function main() {
     { accountCode: '6040', nameEn: 'Electricity & Utilities', nameAr: 'الكهرباء والمرافق', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6050', nameEn: 'Vehicle Fuel & Maintenance', nameAr: 'وقود وصيانة المركبات', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6060', nameEn: 'Settlement Fee Adjustment', nameAr: 'تسويات رسوم التحصيل', accountType: 'EXPENSE', isSystemAccount: true },
+    { accountCode: '6070', nameEn: 'Cash Short & Over', nameAr: 'عجز وزيادة النقدية', accountType: 'EXPENSE', isSystemAccount: true },
   ];
 
   for (const acc of accounts) {

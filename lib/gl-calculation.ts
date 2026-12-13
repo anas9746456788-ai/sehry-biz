@@ -16,6 +16,7 @@ type SalePosting = {
   totalMdrFee: Prisma.Decimal;
   mdrInputVat: Prisma.Decimal;
   netSettlement: Prisma.Decimal;
+  cashVariance?: Prisma.Decimal | null;
   channelBreakdowns?: { netReceivable: Prisma.Decimal; commissionAmount: Prisma.Decimal; salesChannel: { channelType: SalesChannelType } }[];
 };
 
@@ -63,8 +64,11 @@ function money(value: Prisma.Decimal): Prisma.Decimal {
 
 export function saleJournalLines(sale: SalePosting): JournalLineDraft[] {
   const netRevenue = money(sale.totalGross.minus(sale.outputVat));
+  const variance = sale.cashVariance ?? new Prisma.Decimal(0);
   return [
-    line("1010", sale.cashAmt, 0, "Cash receipts", sale.shopId),
+    // Cash in hand reflects the counted drawer (cash + variance); the difference goes to Cash Short & Over.
+    line("1010", sale.cashAmt.plus(variance), 0, "Cash receipts", sale.shopId),
+    ...(variance.isZero() ? [] : [line("6070", variance.lt(0) ? variance.negated() : 0, variance.gt(0) ? variance : 0, variance.lt(0) ? "Cash shortage" : "Cash overage", sale.shopId)]),
     line("1020", sale.netSettlement, 0, "Card settlement receivable", sale.shopId),
     line("5020", sale.totalMdrFee, 0, "Card processing charges", sale.shopId),
     line("1030", sale.mdrInputVat, 0, "Card processing input VAT", sale.shopId),
@@ -89,6 +93,13 @@ export function settlementJournalLines(input: {
     line(input.paymentDestination === "CASH_HAND" ? "1010" : "1020", input.netReceivedAmount, 0, "Channel collection", input.shopId),
     line("6060", input.feeAdjustment, 0, "Settlement fee adjustment", input.shopId),
     line(channelReceivableAccount(input.channelType), 0, input.grossSettledAmount, "Channel receivable collection", input.shopId),
+  ];
+}
+
+export function depositJournalLines(input: { shopId: bigint; amount: Prisma.Decimal }): JournalLineDraft[] {
+  return [
+    line("1020", input.amount, 0, "Bank cash deposit", input.shopId),
+    line("1010", 0, input.amount, "Cash moved to bank", input.shopId),
   ];
 }
 

@@ -3,9 +3,13 @@
 import { useCompanyLabels } from "@/components/company-labels";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage, useManagerDashboard } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
+import { DocumentCard } from "@/components/document-card";
+import { calculateCashVariance, cashDepositStatusLabels, cashVarianceLabels, cashVarianceStatus, expectedCash, isCashAmount, type CashVarianceStatus } from "@/lib/cash-control-calc";
+import type { ManagerDeposit } from "@/lib/cash-control";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { calculateSales, type SalesCardType } from "@/lib/sales-calc";
@@ -18,7 +22,7 @@ type Sale = JsonSafe<SaleRecord>;
 type SaleRow = Sale | JsonSafe<ManagerSale>;
 type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; status: string; settlementType: string; company: { companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null } };
 type Channel = { id: string; nameEn: string; nameAr: string; channelType: string; commissionPercent: string };
-type Options = { shops: Shop[]; companies: Shop["company"][]; cardTypes: SalesCardType[]; channels: Channel[];
+type Options = { shops: Shop[]; companies: Shop["company"][]; cardTypes: SalesCardType[]; channels: Channel[]; branchCashExpenses?: string;
   rates?: { type: SalesCardType; ratePct: string; vatPct: string }[] };
 type Summary = { gross: string; cash: string; card: string; mdr: string; settlement: string; channels: string; commission: string; vat: string; receivable: string };
 const types: SalesCardType[] = ["MADA", "VISA", "MASTERCARD", "AMEX", "OTHER"];
@@ -47,8 +51,19 @@ function errorText(code: string, ar: boolean) {
     INVALID_SALES_AMOUNT: ["Enter valid non-negative amounts with at most two decimal places.", "أدخل مبالغ صحيحة غير سالبة بمنزلتين عشريتين كحد أقصى."],
     INVALID_SALES_RATE: ["Please check the payment settings.", "يرجى مراجعة إعدادات الدفع."],
     ACCESS_DENIED: ["You do not have access to this shop.", "ليس لديك صلاحية لهذا الفرع."],
+    VARIANCE_NOTE_REQUIRED: ["Enter a short note explaining the cash difference.", "أدخل ملاحظة قصيرة توضح فرق النقد."],
+    INVALID_CASH_COUNT: ["Enter a valid counted cash amount.", "أدخل مبلغ نقد معدود صحيحًا."],
+    SALE_HAS_DEPOSITS: ["This sale is linked to a bank deposit.", "هذه المبيعات مرتبطة بإيداع بنكي."],
+    INVALID_DEPOSIT_AMOUNT: ["Enter a valid deposit amount.", "أدخل مبلغ إيداع صحيحًا."],
+    BANK_REQUIRED: ["Enter the bank name or account.", "أدخل اسم البنك أو الحساب."],
+    FILE_TOO_LARGE: ["Choose an image no larger than 5 MB.", "اختر صورة لا تتجاوز ٥ ميجابايت."],
   };
   return messages[code]?.[ar ? 1 : 0] ?? (ar ? "تعذر إكمال العملية. يرجى المحاولة مجددًا." : "Could not complete the request. Please try again.");
+}
+
+function VarianceBadge({ status, ar }: { status: CashVarianceStatus; ar: boolean }) {
+  const tone = status === "MATCHED" ? "border-status-success text-status-success" : status === "SHORTAGE" ? "border-status-danger text-status-danger" : "border-brand-gold text-brand-gold";
+  return <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${tone}`}>{cashVarianceLabels[status][ar ? 1 : 0]}</span>;
 }
 
 function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = false }: {
@@ -59,6 +74,9 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
   const [shopId, setShopId] = useState(initial?.shopId ?? defaultShop ?? shops.find((shop) => shop.status === "ACTIVE")?.id ?? "");
   const [saleDate, setSaleDate] = useState(initial?.saleDate.slice(0, 10) ?? today);
   const [cash, setCash] = useState(initial?.cashAmt ?? "0");
+  const [actual, setActual] = useState(initial?.actualCashCounted ?? "");
+  const [varianceNote, setVarianceNote] = useState(initial?.varianceNote ?? "");
+  const [cashExpenses, setCashExpenses] = useState("0.00");
   const [cards, setCards] = useState(() => makeCards(initial));
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -73,7 +91,11 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [ratesLoading, setRatesLoading] = useState(!!shopId && !!saleDate);
   const [savedId, setSavedId] = useState("");
-  const data = JSON.stringify({ shopId, saleDate, cash, cards, channels: Object.entries(channelValues).map(([channelId, value]) => ({ channelId, ...value })) });
+  const expected = isCashAmount(cash || "0") ? expectedCash(cash || "0", cashExpenses) : null;
+  const variance = expected && actual !== "" && isCashAmount(actual) ? calculateCashVariance(actual, expected) : null;
+  const invalidActual = actual !== "" && !isCashAmount(actual);
+  const noteMissing = !!variance?.status && variance.status !== "MATCHED" && !varianceNote.trim();
+  const data = JSON.stringify({ shopId, saleDate, cash, actualCashCounted: actual === "" ? null : actual, varianceNote: varianceNote.trim() || null, cards, channels: Object.entries(channelValues).map(([channelId, value]) => ({ channelId, ...value })) });
   const unavailable = types.filter((type) => !cardTypes.includes(type) && Number(cards[type]) > 0);
   const unavailableChannels = Object.keys(channelValues).filter((id) => !channels.some((c) => c.id === id) && Number(channelValues[id].amount) > 0);
   const preview = useMemo(() => {
@@ -96,8 +118,9 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
         .then(async (response) => {
           if (!response.ok) throw new Error(await apiErrorText(response));
           return response.json() as Promise<Options>;
-        }).then(({ cardTypes: available, channels: availableChannels, rates: availableRates }) => {
+        }).then(({ cardTypes: available, channels: availableChannels, rates: availableRates, branchCashExpenses }) => {
           if (controller.signal.aborted) return;
+          setCashExpenses(branchCashExpenses ?? "0.00");
           setCardTypes(available);
           setChannels(availableChannels); setRates(availableRates ?? []);
           setOptionsFailed(false);
@@ -168,7 +191,20 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
           <label className="block text-sm">{t("Reference / note", "مرجع / ملاحظة")}<input className={inputClass} maxLength={300} value={value.referenceNote} onChange={(e) => change("referenceNote", e.target.value)} /></label>
         </div>;
       })}</div>}
+      <div className="grid gap-3 rounded-lg border border-brand-gold/60 p-3 sm:grid-cols-3">
+        <p>{t("Expected cash", "النقد المتوقع")}<strong className="mt-1 block tabular-nums">{expected ? `${formatSalesMoney(expected.toFixed(2))} ${t("SAR", "ر.س")}` : "—"}</strong>
+          {new Prisma.Decimal(cashExpenses).gt(0) && <span className="block text-xs text-muted tabular-nums">{t("After same-day branch cash expenses", "بعد مصروفات الفرع النقدية لنفس اليوم")}: {formatSalesMoney(cashExpenses)}</span>}</p>
+        <label>{t("Actual cash counted (SAR)", "النقد المعدود فعليًا (ر.س)")}
+          <input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0" step="0.01" required={!initial} placeholder={initial ? t("Optional", "اختياري") : undefined}
+            aria-invalid={invalidActual} value={actual} onChange={(e) => setActual(e.target.value)} /></label>
+        <div>{t("Cash variance", "فرق النقد")}
+          {variance?.status ? <p className="mt-1 flex items-center gap-2"><VarianceBadge status={variance.status} ar={ar} />
+            <strong className="tabular-nums">{formatSalesMoney(variance.variance.toFixed(2))} {t("SAR", "ر.س")}</strong></p> : <p className="mt-1 text-muted">—</p>}</div>
+        {variance?.status && variance.status !== "MATCHED" && <label className="sm:col-span-3">{t("Variance note", "ملاحظة الفرق")}
+          <input className={inputClass} required maxLength={300} value={varianceNote} onChange={(e) => setVarianceNote(e.target.value)} /></label>}
+      </div>
     </fieldset>
+    {invalidActual && <p role="alert" className="text-status-danger">{errorText("INVALID_CASH_COUNT", ar)}</p>}
     {preview.invalid && <p role="alert" className="text-status-danger">{errorText("INVALID_SALES_AMOUNT", ar)}</p>}
     {preview.totals && !ratesLoading && <div className="grid gap-2 rounded-lg bg-background p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
       {[[t("Gross total sales", "إجمالي المبيعات"), preview.totals.totalGross],
@@ -181,7 +217,7 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
     </div>}
     <label className="block">{t("Z-report", "تقرير الإقفال")}
       <input className={inputClass} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-    <div className="flex flex-wrap gap-2"><button className={buttonClass} type="submit" disabled={saving || ratesLoading || (!savedId && (preview.invalid || optionsFailed || unavailable.length > 0 || unavailableChannels.length > 0))}>{saving ? t("Saving...", "جارٍ الحفظ...") : savedId ? t("Retry upload", "إعادة رفع الملف") : t("Save sale", "حفظ المبيعات")}</button>
+    <div className="flex flex-wrap gap-2"><button className={buttonClass} type="submit" disabled={saving || ratesLoading || (!savedId && (preview.invalid || invalidActual || noteMissing || optionsFailed || unavailable.length > 0 || unavailableChannels.length > 0))}>{saving ? t("Saving...", "جارٍ الحفظ...") : savedId ? t("Retry upload", "إعادة رفع الملف") : t("Save sale", "حفظ المبيعات")}</button>
       {onCancel && <button className={buttonClass} type="button" onClick={onCancel} disabled={saving}>{t("Close", "إغلاق")}</button>}</div>
   </form>;
 }
@@ -242,16 +278,20 @@ export function SalesPage({ manager }: { manager: boolean }) {
       refresh();
     } catch (cause) { console.error("Could not upload Z-report:", cause); setError(cause instanceof Error ? cause.message : "UPLOAD_FAILED"); }
   }
+  const varianceText = (value: string | null) => {
+    const status = cashVarianceStatus(value);
+    return status && value !== null ? `${cashVarianceLabels[status][ar ? 1 : 0]}${status === "MATCHED" ? "" : ` ${formatSalesMoney(value)}`}` : "—";
+  };
   const columns = [
     { key: "date", header: t("Date", "التاريخ") }, { key: "shop", header: t("Shop", "الفرع") },
     ...(!manager ? [{ key: "company", header: t("VAT company", "الشركة الضريبية") }] : []), { key: "gross", header: t("Gross", "الإجمالي") },
-    { key: "cash", header: t("Cash", "النقد") }, ...(!manager ? [{ key: "card", header: t("Bank receivable", "المستحق البنكي") }] : []), { key: "status", header: t("Status", "الحالة") },
+    { key: "cash", header: t("Cash", "النقد") }, { key: "variance", header: t("Cash variance", "فرق النقد") }, ...(!manager ? [{ key: "card", header: t("Bank receivable", "المستحق البنكي") }] : []), { key: "status", header: t("Status", "الحالة") },
     ...(!manager ? [{ key: "channels", header: t("Channel sales", "مبيعات القنوات") },
       { key: "commission", header: t("Delivery commissions", "عمولات التوصيل") },
       { key: "vat", header: t("Output VAT", "ضريبة المخرجات") }, { key: "receivable", header: t("Net receivable", "صافي المستحق") }] : []),
   ];
   const exportRows = rows.map((row) => ({ date: row.saleDate.slice(0, 10), shop: `${row.shop.shopCode} — ${ar ? row.shop.nameAr : row.shop.nameEn}`,
-    company: "company" in row ? (ar ? row.company.nameAr : row.company.nameEn) : "", gross: formatSalesMoney(row.totalGross), cash: formatSalesMoney(row.cashAmt), card: "netSettlement" in row ? formatSalesMoney(row.netSettlement) : "",
+    company: "company" in row ? (ar ? row.company.nameAr : row.company.nameEn) : "", gross: formatSalesMoney(row.totalGross), cash: formatSalesMoney(row.cashAmt), variance: varianceText(row.cashVariance), card: "netSettlement" in row ? formatSalesMoney(row.netSettlement) : "",
     status: row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح"),
     channels: "channelGross" in row ? formatSalesMoney(row.channelGross) : "", commission: "channelCommission" in row ? formatSalesMoney(row.channelCommission) : "",
     vat: "outputVat" in row ? formatSalesMoney(row.outputVat) : "",
@@ -301,10 +341,78 @@ export function SalesPage({ manager }: { manager: boolean }) {
     </div>}
     {manager && <h2 className="mb-3 font-semibold">{t("Latest 5 submissions", "آخر ٥ إدخالات")}</h2>}
     <div className="overflow-x-auto rounded border border-border bg-surface">{table}</div>
+    {manager && shops.length > 0 && <ManagerDeposits shops={shops} defaultShop={selectedShop?.id} />}
     {!manager && <div className="print-only"><PrintLayout title={`${t("Daily sales", "المبيعات اليومية")} — ${scope === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(scope === "slot1" ? 1 : 2)}`} company={company} consolidated={scope === "all"}
       subtitle={[shops.find((shop) => shop.id === shopId)?.shopCode, from, to].filter(Boolean).join(" · ")}>
       {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement],
         [t("Delivery commissions", "عمولات التوصيل"), summary.commission], [t("Output VAT", "ضريبة المخرجات"), summary.vat], [t("Net receivable", "صافي المستحق"), summary.receivable]]
         .map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} SAR</span>)}</div>}{table}</PrintLayout></div>}
   </section>;
+}
+
+function ManagerDeposits({ shops, defaultShop }: { shops: Shop[]; defaultShop?: string }) {
+  const { language } = useLanguage(), ar = language === "ar";
+  const t = (en: string, arabic: string) => ar ? arabic : en;
+  const active = shops.filter((shop) => shop.status === "ACTIVE");
+  const blank = () => ({ shopId: defaultShop ?? active[0]?.id ?? "", depositDate: today(), amount: "", bankNameOrAccount: "", referenceNo: "", depositedByName: "", notes: "" });
+  const [form, setForm] = useState(blank);
+  const [file, setFile] = useState<File | null>(null);
+  const [rows, setRows] = useState<JsonSafe<ManagerDeposit>[]>([]);
+  const [saving, setSaving] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState(""), [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/cash-deposits", { cache: "no-store", signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error(await apiErrorText(response));
+      return response.json() as Promise<{ rows: JsonSafe<ManagerDeposit>[] }>;
+    }).then((result) => { if (!controller.signal.aborted) setRows(result.rows); })
+      .catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load deposits:", cause); setError("LOAD_FAILED"); } });
+    return () => controller.abort();
+  }, [revision]);
+  const set = (key: keyof ReturnType<typeof blank>, value: string) => setForm((old) => ({ ...old, [key]: value }));
+  const validAmount = isCashAmount(form.amount) && new Prisma.Decimal(form.amount).gt(0);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      const body = new FormData();
+      body.set("payload", JSON.stringify(form));
+      if (file) body.set("file", file);
+      const response = await fetch("/api/cash-deposits", { method: "POST", body });
+      if (!response.ok) throw new Error(await apiErrorText(response));
+      setForm(blank()); setFile(null); setNotice(t("Deposit submitted for verification.", "تم إرسال الإيداع للتحقق.")); setRevision((value) => value + 1);
+    } catch (cause) {
+      console.error("Could not submit deposit:", cause);
+      setError(cause instanceof Error ? cause.message : "SERVER_ERROR");
+    } finally { setSaving(false); }
+  }
+  return <div className="mt-8 space-y-4">
+    <form onSubmit={submit} className="space-y-4 rounded-xl border border-border bg-surface p-4">
+      <h2 className="text-xl font-semibold">{t("Bank cash deposit", "إيداع نقدي بنكي")}</h2>
+      {error && <p role="alert" className="text-status-danger">{errorText(error, ar)}</p>}
+      {notice && <p role="status" className="text-status-success">{notice}</p>}
+      <fieldset disabled={saving} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <label>{t("Shop", "الفرع")}<select className={inputClass} required value={form.shopId} onChange={(e) => set("shopId", e.target.value)}>
+          {active.map((shop) => <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
+        <label>{t("Deposit date", "تاريخ الإيداع")}<input className={inputClass} type="date" required value={form.depositDate} onChange={(e) => set("depositDate", e.target.value)} /></label>
+        <label>{t("Amount (SAR)", "المبلغ (ر.س)")}<input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0.01" step="0.01" required value={form.amount} onChange={(e) => set("amount", e.target.value)} /></label>
+        <label>{t("Bank / account", "البنك / الحساب")}<input className={inputClass} required maxLength={150} value={form.bankNameOrAccount} onChange={(e) => set("bankNameOrAccount", e.target.value)} /></label>
+        <label>{t("Reference no.", "رقم المرجع")}<input className={inputClass} maxLength={100} value={form.referenceNo} onChange={(e) => set("referenceNo", e.target.value)} /></label>
+        <label>{t("Deposited by", "أودع بواسطة")}<input className={inputClass} maxLength={150} value={form.depositedByName} onChange={(e) => set("depositedByName", e.target.value)} /></label>
+        <label className="sm:col-span-2">{t("Notes", "ملاحظات")}<input className={inputClass} maxLength={500} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></label>
+        <div className="max-w-xs"><DocumentCard label={t("Deposit slip", "إيصال الإيداع")} galleryLabel={t("Gallery / File", "المعرض / ملف")} file={file} onChoose={setFile} onRemove={() => setFile(null)} /></div>
+      </fieldset>
+      <button className={buttonClass} type="submit" disabled={saving || !validAmount || !form.shopId}>{saving ? t("Saving...", "جارٍ الحفظ...") : t("Submit deposit", "إرسال الإيداع")}</button>
+    </form>
+    <h2 className="font-semibold">{t("Latest 5 deposits", "آخر ٥ إيداعات")}</h2>
+    <div className="overflow-x-auto rounded border border-border bg-surface"><table className="w-full border-collapse text-start text-sm tabular-nums"><thead><tr>
+      {[t("Date", "التاريخ"), t("Shop", "الفرع"), t("Amount", "المبلغ"), t("Bank / account", "البنك / الحساب"), t("Status", "الحالة"), t("Slip", "الإيصال")].map((label) => <th key={label} className="border-b border-border p-2 text-start">{label}</th>)}</tr></thead>
+      <tbody>{rows.map((row) => <tr key={row.id}>
+        <td className="border-b border-border p-2">{row.depositDate.slice(0, 10)}</td>
+        <td className="border-b border-border p-2">{row.shop.shopCode} — {ar ? row.shop.nameAr : row.shop.nameEn}</td>
+        <td className="border-b border-border p-2">{formatSalesMoney(row.amount)} {t("SAR", "ر.س")}</td>
+        <td className="border-b border-border p-2">{row.bankNameOrAccount}{row.referenceNo ? ` · ${row.referenceNo}` : ""}</td>
+        <td className="border-b border-border p-2">{cashDepositStatusLabels[row.status][ar ? 1 : 0]}{row.status === "REJECTED" && row.rejectionReason && <span className="block text-xs text-status-danger">{row.rejectionReason}</span>}</td>
+        <td className="border-b border-border p-2">{row.slipImageUrl ? <a href={row.slipImageUrl} target="_blank" rel="noreferrer"><Image src={row.slipImageUrl} alt={t("Deposit slip", "إيصال الإيداع")} width={48} height={48} unoptimized className="h-12 w-12 rounded border border-border object-cover" /></a> : "—"}</td>
+      </tr>)}
+      {!rows.length && <tr><td className="p-3" colSpan={6}>{t("No deposits yet.", "لا توجد إيداعات بعد.")}</td></tr>}</tbody></table></div>
+  </div>;
 }

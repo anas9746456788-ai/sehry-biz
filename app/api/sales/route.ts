@@ -4,7 +4,7 @@ import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
-import { assertSalesShop, auditSale, calculateSale, managerSale, parseSale, replaceChannelBreakdowns, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertSalesShop, auditCashVariance, auditSale, calculateSale, cashCountData, managerSale, parseSale, replaceChannelBreakdowns, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
 
 export async function GET(request: Request) {
   await connection();
@@ -52,10 +52,12 @@ export async function POST(request: Request) {
       const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
       if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
       const calculated = await calculateSale(tx, shop.companyId, input);
-      const draft = await tx.dailyPosSale.create({ data: { ...saleData(calculated), companyId: shop.companyId, postedBy: BigInt(user.id) }, select: { id: true } });
+      const cashCount = await cashCountData(tx, input);
+      const draft = await tx.dailyPosSale.create({ data: { ...saleData(calculated), ...cashCount, companyId: shop.companyId, postedBy: BigInt(user.id) }, select: { id: true } });
       await replaceChannelBreakdowns(tx, draft.id, calculated);
       const record = await tx.dailyPosSale.findUniqueOrThrow({ where: { id: draft.id }, select: salesSelect });
       await auditSale(tx, BigInt(user.id), "SALE_CREATED", record);
+      await auditCashVariance(tx, BigInt(user.id), record);
       return record;
     });
     return jsonResponse(manager ? managerSale(sale) : sale, { status: 201 });
