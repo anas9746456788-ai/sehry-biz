@@ -11,12 +11,15 @@ import type { UserRecord } from "@/lib/users";
 
 type User = JsonSafe<UserRecord>;
 type Shop = { id: string; shopCode: string; nameEn: string; nameAr: string; company: { companySlot: number; nameEn: string; nameAr: string } };
+type Company = { id: string; companySlot: number; nameEn: string; nameAr: string };
+type Role = "FULL_ACCESS_ADMIN" | "ACCOUNTANT" | "SHOP_MANAGER";
 type Employee = { id: string; empCode: string; nameEn: string; nameAr: string; shopId: string; shop: { shopCode: string; nameEn: string; nameAr: string } };
 type Form = {
   username: string;
   fullName: string;
   password: string;
-  role: "FULL_ACCESS_ADMIN" | "SHOP_MANAGER";
+  role: Role;
+  allowedCompanyId: string;
   preferredLang: "en" | "ar";
   isActive: boolean;
   shopIds: string[];
@@ -24,17 +27,21 @@ type Form = {
 };
 
 const emptyForm: Form = {
-  username: "", fullName: "", password: "", role: "SHOP_MANAGER",
+  username: "", fullName: "", password: "", role: "SHOP_MANAGER", allowedCompanyId: "",
   preferredLang: "en", isActive: true, shopIds: [], employeeId: "",
 };
 const inputClass = "mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground outline-brand-gold";
 const buttonClass = "rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium hover:border-brand-gold";
 
+function toRole(value: string): Role {
+  return value === "FULL_ACCESS_ADMIN" || value === "ACCOUNTANT" ? value : "SHOP_MANAGER";
+}
+
 function employeeForm(employee: Employee): Form {
   return { ...emptyForm, employeeId: employee.id, username: employee.empCode.toLowerCase(), fullName: employee.nameEn, shopIds: [employee.shopId] };
 }
 
-async function fetchUsers(): Promise<{ users: User[]; shops: Shop[]; employees: Employee[] }> {
+async function fetchUsers(): Promise<{ users: User[]; shops: Shop[]; employees: Employee[]; companies: Company[] }> {
   const response = await fetch("/api/users", { cache: "no-store" });
   if (!response.ok) throw new Error(`Could not load users (${response.status}).`);
   return response.json();
@@ -47,6 +54,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
   const [users, setUsers] = useState<User[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [employeeQuery, setEmployeeQuery] = useState("");
   const [form, setForm] = useState<Form>(emptyForm);
   const [editing, setEditing] = useState<string | null>(null);
@@ -63,6 +71,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
     setUsers(data.users);
     setShops(data.shops);
     setEmployees(data.employees);
+    setCompanies(data.companies);
   }, []);
 
   useEffect(() => {
@@ -70,6 +79,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
       setUsers(data.users);
       setShops(data.shops);
       setEmployees(data.employees);
+      setCompanies(data.companies);
       if (initialEmployeeId !== undefined) {
         const employee = data.employees.find((item) => item.id === initialEmployeeId);
         if (employee) {
@@ -93,7 +103,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
   function edit(user: User) {
     setForm({
       username: user.username, fullName: user.fullName, password: "",
-      role: user.role.roleCode === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER",
+      role: toRole(user.role.roleCode), allowedCompanyId: user.allowedCompanyId ?? "",
       preferredLang: user.preferredLang === "ar" ? "ar" : "en",
       isActive: user.isActive, shopIds: user.shopAssignments.map((item) => item.shopId), employeeId: "",
     });
@@ -139,7 +149,12 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
 
   const roleName = (role: string) => role === "FULL_ACCESS_ADMIN"
     ? (ar ? "مدير النظام" : "Full Access Admin")
+    : role === "ACCOUNTANT" ? (ar ? "محاسب" : "Accountant")
     : (ar ? "مدير محل" : "Shop Manager");
+  const companyAccessName = (id: string | null) => {
+    const company = id ? companies.find((item) => item.id === id) : undefined;
+    return company ? (ar ? company.nameAr : company.nameEn) : (ar ? "جميع الشركات" : "All Companies");
+  };
   const statusName = (active: boolean) => active
     ? (ar ? "نشط" : "Active") : (ar ? "غير نشط" : "Inactive");
 
@@ -179,6 +194,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
     INVALID_INPUT: ["Check the fields. Passwords must be at least 8 characters and at most 72 UTF-8 bytes.", "تحقق من الحقول. يجب أن تتكون كلمة المرور من 8 أحرف على الأقل و72 بايت كحد أقصى."],
     INVALID_SHOPS: ["The selected shops are invalid.", "الفروع المحددة غير صالحة."],
     INVALID_EMPLOYEE: ["Select an active employee.", "اختر موظفاً نشطاً."],
+    INVALID_COMPANY: ["Select a valid company.", "اختر شركة صالحة."],
     CANNOT_DISABLE_SELF: ["You cannot deactivate or demote your own account.", "لا يمكنك تعطيل حسابك أو تغيير دورك."],
     CONCURRENT_UPDATE: ["Another update occurred. Reload and try again.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
     LOAD_FAILED: ["Could not load users.", "تعذر تحميل المستخدمين."],
@@ -210,11 +226,18 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-medium">{ar ? "الدور" : "Role"}
               <select className={inputClass} value={form.role} disabled={editing === currentUserId}
-                onChange={(event) => { setEmployeeQuery(""); setForm({ ...form, role: event.target.value === "FULL_ACCESS_ADMIN" ? "FULL_ACCESS_ADMIN" : "SHOP_MANAGER", shopIds: [], employeeId: "" }); }}>
+                onChange={(event) => { setEmployeeQuery(""); setForm({ ...form, role: toRole(event.target.value), allowedCompanyId: "", shopIds: [], employeeId: "" }); }}>
                 <option value="SHOP_MANAGER">{ar ? "مدير محل" : "Shop Manager"}</option>
+                <option value="ACCOUNTANT">{ar ? "محاسب" : "Accountant"}</option>
                 <option value="FULL_ACCESS_ADMIN">{ar ? "مدير النظام" : "Full Access Admin"}</option>
               </select>
             </label>
+            {form.role === "ACCOUNTANT" && <label className="text-sm font-medium">{ar ? "الوصول إلى الشركات" : "Company Access"}
+              <select className={inputClass} value={form.allowedCompanyId} onChange={(event) => setForm({ ...form, allowedCompanyId: event.target.value })}>
+                <option value="">{ar ? "جميع الشركات" : "All Companies"}</option>
+                {companies.map((company) => <option key={company.id} value={company.id}>{ar ? company.nameAr : company.nameEn}</option>)}
+              </select>
+            </label>}
             {!editing && form.role === "SHOP_MANAGER" && <label className="text-sm font-medium">{ar ? "اختر الموظف / مدير المحل" : "Select Shop Manager / Employee"}
               <input list="manager-employees" className={inputClass} value={employeeQuery} autoComplete="off"
                 onChange={(event) => {
@@ -277,7 +300,7 @@ export function UsersPage({ currentUserId, initialEmployeeId }: { currentUserId:
             <tbody>{users.map((user) => <tr key={user.id} className="border-b border-border last:border-0">
               <td className="p-3">{user.username}</td><td className="p-3">{user.fullName}</td>
               <td className="p-3">{roleName(user.role.roleCode)}</td>
-              <td className="p-3">{user.shopAssignments.map((assignment) => shops.find((shop) => shop.id === assignment.shopId)).filter((shop): shop is Shop => Boolean(shop)).map((shop) => ar ? shop.nameAr : shop.nameEn).join("، ") || "—"}</td>
+              <td className="p-3">{user.role.roleCode === "ACCOUNTANT" ? companyAccessName(user.allowedCompanyId) : user.shopAssignments.map((assignment) => shops.find((shop) => shop.id === assignment.shopId)).filter((shop): shop is Shop => Boolean(shop)).map((shop) => ar ? shop.nameAr : shop.nameEn).join("، ") || "—"}</td>
               <td className="p-3">{statusName(user.isActive)}</td>
               <td className="p-3"><button type="button" className={buttonClass} onClick={() => edit(user)}>{ar ? "تعديل" : "Edit"}</button></td>
             </tr>)}</tbody>

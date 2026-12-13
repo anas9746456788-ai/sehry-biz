@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, parseId, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, isFinanceRole, parseId, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
 import { adminDossierSelect, assertEmployeeShop, employeeDossierSelect, employeeError, employeeSelect, parseEmployeeInput } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
@@ -18,12 +18,13 @@ export async function GET(_request: Request, context: Context) {
   try {
     const user = await requireAuth();
     const id = await target(context);
-    const adminEmployee = user.role === "FULL_ACCESS_ADMIN"
+    const adminEmployee = isFinanceRole(user.role)
       ? await prisma.employee.findUnique({ where: { id }, select: adminDossierSelect })
       : null;
     const employee = adminEmployee ?? await prisma.employee.findUnique({ where: { id }, select: employeeDossierSelect });
     if (!employee) throw new ApiError(404, "NOT_FOUND");
-    if (user.role === "SHOP_MANAGER" && !(await getAuthorizedShopIds(BigInt(user.id))).includes(employee.shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    const allowedShops = await restrictedShopIds(user);
+    if (allowedShops && !allowedShops.includes(employee.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     const users = await prisma.user.findMany({ where: { id: { in: [employee.submittedBy, ...(employee.approvedBy ? [employee.approvedBy] : [])] } },
       select: { id: true, fullName: true } });
     const names = { submitterName: users.find((item) => item.id === employee.submittedBy)?.fullName ?? null,
@@ -39,6 +40,7 @@ export async function PATCH(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth(), id = await target(context);
+    rejectAccountant(user);
     const patch = await readJson(request);
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new ApiError(400, "INVALID_INPUT");
     const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;

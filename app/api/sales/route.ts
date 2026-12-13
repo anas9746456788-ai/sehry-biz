@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertShopAccess, companyScopeWhere, enforceSlotScope, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { assertSalesShop, auditCashVariance, auditSale, calculateSale, cashCountData, managerSale, parseSale, replaceChannelBreakdowns, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
@@ -19,10 +19,13 @@ export async function GET(request: Request) {
     if (begin && end && begin > end) throw new ApiError(400, "INVALID_DATE");
     const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
     if (ids && shopId && !ids.includes(shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    await assertShopAccess(user, shopId);
+    const companyScope = enforceSlotScope(user, scope);
     const where: Prisma.DailyPosSaleWhereInput = {
+      ...companyScopeWhere(user),
       ...(ids ? { shopId: { in: ids }, shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}),
       ...(shopId ? { AND: { shopId } } : {}),
-      ...(scope === "all" ? {} : { company: { companySlot: scope === "slot1" ? 1 : 2 } }),
+      ...(companyScope === "all" ? {} : { company: { companySlot: companyScope === "slot1" ? 1 : 2 } }),
       ...(status ? { isLocked: status === "LOCKED" } : {}),
       ...(settlement ? { shop: { settlementType: settlement, ...(ids ? { userAssignments: { some: { userId: BigInt(user.id) } } } : {}) } } : {}),
       ...(begin || end ? { saleDate: { ...(begin ? { gte: begin } : {}), ...(end ? { lte: end } : {}) } } : {}),
@@ -48,6 +51,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await requireAuth(), input = parseSale(await readJson(request)), manager = user.role === "SHOP_MANAGER";
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    await assertShopAccess(user, input.shopId);
     const sale = await prisma.$transaction(async (tx) => {
       const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
       if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");

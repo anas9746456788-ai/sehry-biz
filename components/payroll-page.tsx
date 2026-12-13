@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { useLanguage } from "@/components/app-shell";
+import { useLanguage, useSessionUser } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
@@ -53,6 +53,7 @@ async function responseData<T>(response: Response): Promise<T> {
 
 export function PayrollPage() {
   const { language } = useLanguage();
+  const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
   const ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
   const [options, setOptions] = useState<Options | null>(null), [runs, setRuns] = useState<Run[]>([]);
   const [revision, setRevision] = useState(0), [companyId, setCompanyId] = useState(""), [month, setMonth] = useState(() => today().slice(0, 7));
@@ -301,7 +302,7 @@ export function PayrollPage() {
       <div className="mt-3 space-y-2">{runs.map((run) => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
         <span>{ar ? run.company.nameAr : run.company.nameEn} · {run.payMonth.slice(0, 7)} · {t("Payment date", "تاريخ الدفع")}: {run.payDate.slice(0, 10)} · {run._count.salarySlips} {t("employees", "موظف")} · {run.status === "DRAFT" ? t("Draft", "مسودة") : t("Approved", "معتمد")}</span>
         <div className="flex gap-2"><button type="button" className={buttonClass} disabled={busy} onClick={() => void loadDetail(run.id)}>{t("View", "عرض")}</button>
-          {run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void approveDraft(run.id)}>{t("Approve", "اعتماد")}</button>}
+          {isAdmin && run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void approveDraft(run.id)}>{t("Approve", "اعتماد")}</button>}
           {run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void deleteDraft(run.id)}>{t("Delete", "حذف")}</button>}</div>
       </div>)}</div>
     </div>

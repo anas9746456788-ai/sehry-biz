@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
 import { assertEmployeeShop, employeeError, employmentStatuses } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -11,7 +11,7 @@ export async function GET(_request: Request, context: Context) {
   await connection();
   try {
     const user = await requireAuth(), employeeId = transferId((await context.params).id);
-    const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
+    const ids = await restrictedShopIds(user);
     const rows = await listTransfers(ids, { employeeId });
     if (ids && !rows.length) {
       const current = await prisma.employee.findUnique({ where: { id: employeeId }, select: { shopId: true } });
@@ -26,6 +26,7 @@ export async function POST(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth(), id = transferId((await context.params).id);
+    rejectAccountant(user);
     const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
     if (ids) {
       const current = await prisma.employee.findUnique({ where: { id }, select: { shopId: true } });

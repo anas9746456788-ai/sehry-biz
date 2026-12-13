@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requireFinanceAccess, visibleCompanies } from "@/lib/auth";
 import { companyError, companySelect, parseCompanyInput } from "@/lib/companies";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -9,12 +9,12 @@ import { jsonResponse } from "@/lib/serialize";
 export async function GET() {
   await connection();
   try {
-    await requireAdmin();
+    const user = await requireFinanceAccess();
     const companies = await prisma.company.findMany({ select: companySelect, orderBy: { companySlot: "asc" } });
     if (companies.length > 2 || companies.some((company) => company.companySlot !== 1 && company.companySlot !== 2)) {
       throw new ApiError(409, "INVALID_COMPANY_CONFIGURATION");
     }
-    return jsonResponse(companies, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse(visibleCompanies(user, companies), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return companyError(error);
   }

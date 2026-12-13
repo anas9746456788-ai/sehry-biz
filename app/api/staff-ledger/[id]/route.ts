@@ -1,5 +1,5 @@
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertCompanyAccess, requireFinanceAccess } from "@/lib/auth";
 import { recordAdvanceDeduction } from "@/lib/advance-deduction";
 import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
@@ -9,12 +9,13 @@ import { bodyObject, money } from "@/lib/staff-ledger";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin(), id = salesId((await params).id), raw = bodyObject(await readJson(request));
+    const user = await requireFinanceAccess(), id = salesId((await params).id), raw = bodyObject(await readJson(request));
     if (raw.action !== "SCHEDULE" && raw.action !== "DEDUCT") throw new ApiError(400, "INVALID_INPUT");
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM salary_advances WHERE id = ${id} FOR UPDATE`;
       const advance = await tx.salaryAdvance.findUnique({ where: { id } });
       if (!advance) throw new ApiError(404, "NOT_FOUND");
+      assertCompanyAccess(user, advance.companyId);
       if (advance.status !== "OPEN" || advance.remainingBalance.lte(0)) throw new ApiError(409, "ADVANCE_CLOSED");
       if (raw.action === "SCHEDULE") {
         const amount = money(raw.amount);

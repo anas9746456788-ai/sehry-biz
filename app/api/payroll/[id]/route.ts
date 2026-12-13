@@ -1,5 +1,5 @@
 import { ApiError, apiError, assertSameOrigin } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertCompanyAccess, requireFinanceAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
@@ -8,7 +8,7 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Context) {
   try {
-    await requireAdmin();
+    const user = await requireFinanceAccess();
     const id = salesId((await params).id);
     const run = await prisma.payrollRun.findUnique({
       where: { id },
@@ -16,6 +16,7 @@ export async function GET(_request: Request, { params }: Context) {
         salarySlips: { include: { employee: { select: { empCode: true, nameEn: true, nameAr: true } } }, orderBy: { id: "asc" } } },
     });
     if (!run) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, run.companyId);
     return jsonResponse(run, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return apiError(error);
@@ -25,12 +26,13 @@ export async function GET(_request: Request, { params }: Context) {
 export async function DELETE(request: Request, { params }: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin();
+    const user = await requireFinanceAccess();
     const id = salesId((await params).id);
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM payroll_runs WHERE id = ${id} FOR UPDATE`;
       const run = await tx.payrollRun.findUnique({ where: { id }, include: { salarySlips: true } });
       if (!run) throw new ApiError(404, "NOT_FOUND");
+      assertCompanyAccess(user, run.companyId);
       if (run.status !== "DRAFT") throw new ApiError(409, "PAYROLL_LOCKED");
       await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "payroll_runs", recordId: id, action: "DELETE",
         oldValuesJson: { companyId: String(run.companyId), payMonth: run.payMonth.toISOString(), status: run.status, employeeCount: run.salarySlips.length } } });

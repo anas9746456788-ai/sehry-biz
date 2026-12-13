@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, parseId, requireAuth } from "@/lib/auth";
+import { enforceSlotScope, getAuthorizedShopIds, parseId, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
 import { assertEmployeeShop, employeeError, employeeSelect, employmentStatuses, nextEmployeeCode, parseEmployeeInput } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -18,7 +18,8 @@ export async function GET(request: Request) {
     if (!["all", "slot1", "slot2"].includes(scope) || (shop && !shopId) ||
       (approval && !["PENDING_ADMIN_APPROVAL", "APPROVED", "REJECTED"].includes(approval)) ||
       (status && !employmentStatuses.some((item) => item === status)) || search.length > 200) throw new ApiError(400, "INVALID_FILTER");
-    const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
+    enforceSlotScope(user, scope);
+    const ids = await restrictedShopIds(user);
     if (ids && shopId && !ids.includes(shopId)) throw new ApiError(403, "ACCESS_DENIED");
     const where: Prisma.EmployeeWhereInput = {
       ...(ids ? { shopId: { in: ids } } : {}), ...(shopId ? { AND: { shopId } } : {}),
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth();
+    rejectAccountant(user);
     const input = parseEmployeeInput(await readJson(request));
     const manager = user.role === "SHOP_MANAGER";
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");

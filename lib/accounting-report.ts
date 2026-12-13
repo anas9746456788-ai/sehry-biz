@@ -1,14 +1,15 @@
 import { Prisma } from "@prisma/client";
 import { pendingAccountingCounts } from "@/lib/accounting";
 import { ApiError } from "@/lib/api";
+import { assertShopAccess, enforceSlotScope, visibleCompanies, type SessionUser } from "@/lib/auth";
 import { companySelect } from "@/lib/companies";
 import { parseDashboardScope } from "@/lib/dashboard";
 import { prisma } from "@/lib/prisma";
 import { salesDate, salesId } from "@/lib/sales";
 
-export async function getAccountingReport(request: Request) {
+export async function getAccountingReport(request: Request, user: SessionUser) {
   const params = new URL(request.url).searchParams;
-  const scope = parseDashboardScope(params.get("scope"));
+  const scope = enforceSlotScope(user, parseDashboardScope(params.get("scope")));
   const kind = params.get("kind") ?? "all";
   const fromText = params.get("from");
   const toText = params.get("to");
@@ -21,6 +22,7 @@ export async function getAccountingReport(request: Request) {
   if (from && to && from > to) throw new ApiError(400, "INVALID_DATE");
   const accountId = accountText ? salesId(accountText) : undefined;
   const shopId = shopText ? salesId(shopText) : undefined;
+  await assertShopAccess(user, shopId);
   const slot = scope === "all" ? undefined : scope === "slot1" ? 1 : 2;
 
   return prisma.$transaction(async (tx) => {
@@ -82,7 +84,7 @@ export async function getAccountingReport(request: Request) {
     });
     const pending = await pendingAccountingCounts(tx, companyIds);
     return {
-      scope, companies, shops, accounts,
+      scope, companies: visibleCompanies(user, companies), shops, accounts,
       pending,
       summary: { entryCount: entries.length, reversalCount: entries.filter((entry) => entry.isReversal).length,
         debit: debit.toFixed(2), credit: credit.toFixed(2) },

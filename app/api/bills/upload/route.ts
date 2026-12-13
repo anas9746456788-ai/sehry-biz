@@ -1,5 +1,5 @@
 import { ApiError, assertSameOrigin } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { auditBill, billError, billSelect, managerBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -14,8 +14,9 @@ export async function POST(request: Request) {
     const idValue = form.get("billId"), file = form.get("file");
     if (typeof idValue !== "string" || !(file instanceof File) || form.getAll("file").length !== 1) throw new ApiError(400, "INVALID_UPLOAD");
     const id = salesId(idValue), manager = user.role === "SHOP_MANAGER";
-    const existing = await prisma.purchaseBill.findUnique({ where: { id }, select: { shopId: true } });
+    const existing = await prisma.purchaseBill.findUnique({ where: { id }, select: { shopId: true, companyId: true } });
     if (!existing) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, existing.companyId);
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(existing.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     url = await saveBillDocument(file);
     const savedUrl = url;

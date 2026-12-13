@@ -1,5 +1,5 @@
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertShopAccess, requireFinanceAccess } from "@/lib/auth";
 import { parsePartnerTransaction, partnerAudit } from "@/lib/partners";
 import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
@@ -8,7 +8,8 @@ import { jsonResponse } from "@/lib/serialize";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin(), partnerId = salesId((await params).id), input = parsePartnerTransaction(await readJson(request));
+    const user = await requireFinanceAccess(), partnerId = salesId((await params).id), input = parsePartnerTransaction(await readJson(request));
+    await assertShopAccess(user, input.shopId);
     const created = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM partners WHERE id = ${partnerId} FOR SHARE`;
       await tx.$queryRaw`SELECT id FROM shops WHERE id = ${input.shopId} FOR SHARE`;

@@ -22,6 +22,13 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 type ManagerContextValue = { shops: ManagerShop[]; selectedShop: ManagerShop | null; loading: boolean; error: boolean };
 const ManagerContext = createContext<ManagerContextValue | null>(null);
+const SessionUserContext = createContext<SessionUser | null>(null);
+const adminOnlyLinks = new Set(["/shops", "/employee-labels", "/employee-id-cards", "/employees/transfers", "/vehicles", "/settings/lookups"]);
+
+/** Current signed-in user (null while loading); used to hide controls the role cannot use. */
+export function useSessionUser(): SessionUser | null {
+  return useContext(SessionUserContext);
+}
 
 const navigation = [
   { href: "/alerts", en: "Expiry Alerts", ar: "تنبيهات الانتهاء", icon: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 20h4" },
@@ -79,7 +86,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [selectedShopId, setSelectedShopId] = useState("");
   const initializedUser = useRef<string | null>(null);
   const managerId = user?.role === "SHOP_MANAGER" ? user.id : null;
-  const alerts = useAdminAlerts(user?.role === "FULL_ACCESS_ADMIN", pathname);
+  const isAdmin = user?.role === "FULL_ACCESS_ADMIN";
+  const finance = isAdmin || user?.role === "ACCOUNTANT";
+  const navItems = isAdmin ? navigation : navigation.filter((item) => !adminOnlyLinks.has(item.href));
+  const alerts = useAdminAlerts(finance, pathname);
   const alertCount = alerts.data ? alerts.data.summary.EXPIRED + alerts.data.summary.URGENT + alerts.data.summary.UPCOMING : 0;
   const sidebarExpanded = sidebarHover || sidebarFocus;
 
@@ -172,12 +182,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage }}>
+      <SessionUserContext.Provider value={user}>
       <ManagerContext.Provider value={{ shops, selectedShop, loading: !manager, error: manager?.error ?? false }}>
-      <CompanyLabelsProvider adminId={user?.role === "FULL_ACCESS_ADMIN" ? user.id : null} language={language}>
+      <CompanyLabelsProvider adminId={finance && user ? user.id : null} lockedSlot={user?.companyScopeSlot ?? null} language={language}>
       <div className="app-shell flex h-dvh w-full flex-col overflow-hidden">
         <header className="relative z-40 h-16 w-full shrink-0 border-b border-brand-gold/40 bg-brand-navy text-white">
           <div className="flex h-full w-full items-center gap-1 px-2 sm:gap-4 sm:px-4">
-            {user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "تبديل قائمة التنقل" : "Toggle navigation"}
+            {finance && <button type="button" aria-label={language === "ar" ? "تبديل قائمة التنقل" : "Toggle navigation"}
               aria-expanded={menuOpen} aria-controls="admin-navigation" onClick={() => setMenuOpen((open) => !open)}
               className="rounded border border-brand-gold/40 p-2 text-brand-gold-highlight hover:bg-brand-navy-hover md:hidden">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-5"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
@@ -185,9 +196,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/"
               dir="ltr"
-              title={user?.role === "FULL_ACCESS_ADMIN" ? (language === "ar" ? "لوحة التحكم" : "Dashboard") : undefined}
-              aria-current={user?.role === "FULL_ACCESS_ADMIN" && pathname === "/" ? "page" : undefined}
-              className={`inline-flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-brand-gold-highlight sm:gap-2 sm:text-lg ${user?.role === "FULL_ACCESS_ADMIN" ? "cursor-pointer rounded transition-colors hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-gold-highlight" : ""}`}
+              title={finance ? (language === "ar" ? "لوحة التحكم" : "Dashboard") : undefined}
+              aria-current={finance && pathname === "/" ? "page" : undefined}
+              className={`inline-flex shrink-0 items-center gap-1 text-xs font-bold tracking-tight text-brand-gold-highlight sm:gap-2 sm:text-lg ${finance ? "cursor-pointer rounded transition-colors hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-gold-highlight" : ""}`}
             >
               <Image src="/app-icon-192.png" alt="" width={36} height={36} className="size-6 rounded-lg sm:size-9" />
               Shehry_Biz
@@ -206,13 +217,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
             )}
             <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-3">
-              {user?.role === "FULL_ACCESS_ADMIN" && <AlertBell data={alerts.data} error={alerts.error} ar={language === "ar"} />}
+              {finance && <AlertBell data={alerts.data} error={alerts.error} ar={language === "ar"} />}
               {user && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {user.role === "FULL_ACCESS_ADMIN" && <>
+                  {finance && <>
                     <span className="hidden lg:inline">{user.fullName}</span>
                     <span className="hidden rounded border border-brand-gold/40 px-2 py-1 text-brand-gold-highlight lg:inline">
-                      {language === "ar" ? "مدير النظام" : "Admin"}
+                      {isAdmin ? (language === "ar" ? "مدير النظام" : "Admin") : (language === "ar" ? "محاسب" : "Accountant")}
                     </span>
                   </>}
                   <button type="button" onClick={logout} aria-label={language === "ar" ? "تسجيل الخروج" : "Logout"} className="rounded px-1 py-1 hover:bg-brand-navy-hover sm:px-2">
@@ -297,9 +308,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>}
         </header>
         <div className="app-shell-content relative flex min-h-0 w-full flex-1">
-          {menuOpen && user?.role === "FULL_ACCESS_ADMIN" && <button type="button" aria-label={language === "ar" ? "إغلاق قائمة التنقل" : "Close navigation"}
+          {menuOpen && finance && <button type="button" aria-label={language === "ar" ? "إغلاق قائمة التنقل" : "Close navigation"}
             className="fixed inset-0 top-16 z-20 bg-black/50 md:hidden print:hidden" onClick={() => setMenuOpen(false)} />}
-          {user?.role === "FULL_ACCESS_ADMIN" && (
+          {finance && (
             <aside id="admin-navigation"
               className={`no-scrollbar absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-x-hidden overflow-y-auto bg-brand-navy py-4 text-white transition-[width,transform,visibility] duration-200 md:visible md:relative md:translate-x-0 md:rtl:translate-x-0 print:hidden ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full rtl:translate-x-full"} ${sidebarExpanded ? "md:w-64" : "md:w-16"}`}
               onMouseEnter={() => setSidebarHover(true)} onMouseLeave={() => setSidebarHover(false)}
@@ -307,7 +318,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSidebarFocus(false); }}
               onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}>
               <nav aria-label={language === "ar" ? "التنقل" : "Navigation"} className="space-y-1 px-2">
-                {navigation.map((item) => {
+                {navItems.map((item) => {
                   const label = language === "ar" ? item.ar : item.en;
                   const active = pathname === item.href || (item.href !== "/employees" && pathname.startsWith(`${item.href}/`));
                   return <Link key={item.href} href={item.href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
@@ -330,6 +341,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <PrintOptionsDialog language={language} />
       </CompanyLabelsProvider>
       </ManagerContext.Provider>
+      </SessionUserContext.Provider>
     </LanguageContext.Provider>
   );
 }

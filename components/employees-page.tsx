@@ -5,7 +5,7 @@ import { useCompanyLabels } from "@/components/company-labels";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useLanguage } from "@/components/app-shell";
+import { useLanguage, useSessionUser } from "@/components/app-shell";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
 import type { Company } from "@/components/company-shared";
 import { employeeMessage, employeeStatus } from "@/components/employee-shared";
@@ -17,14 +17,16 @@ import type { EmployeeAction } from "@/components/employee-action";
 import { EmployeeProfilePrint } from "@/components/employee-profile-print";
 
 export function EmployeesPage({ initialApproval = "", initialScope = "" }: { initialApproval?: string; initialScope?: string }) {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope } = useCompanyLabels();
+  const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [options, setOptions] = useState<EmployeeOptions | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [scope, setScope] = useState(initialScope);
+  const [scopeState, setScope] = useState(initialScope);
+  const scope = lockedScope ? lockedScope.slice(4) : scopeState;
   const [shop, setShop] = useState("");
   const [approval, setApproval] = useState(initialApproval);
   const [action, setAction] = useState<{ id: string; type: EmployeeAction } | null>(null);
@@ -85,13 +87,13 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
       <div className="flex flex-wrap gap-2">
         <button className={buttonClass} type="button" disabled={!loaded} onClick={print}>{t("Print A4", "طباعة A4")}</button>
         <button className={buttonClass} type="button" disabled={!loaded} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button>
-        <Link className={`${buttonClass} bg-brand-gold text-brand-navy`} href="/employees/new">{t("Add employee", "إضافة موظف")}</Link>
+        {isAdmin && <Link className={`${buttonClass} bg-brand-gold text-brand-navy`} href="/employees/new">{t("Add employee", "إضافة موظف")}</Link>}
       </div>
     </div>
     {error && <p role="alert" className="mb-4 text-status-danger">{employeeMessage(error, ar)}</p>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
       <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
-        <option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option></select></label>
+        {lockedScope ? <option value={scope}>{nameForSlot(Number(scope))}</option> : <><option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option></>}</select></label>
       <label>{t("Shop", "الفرع")}<select className={inputClass} value={shop} onChange={(e) => setShop(e.target.value)}>
         <option value="">{t("All", "الكل")}</option>{options?.shops.map((item) => <option key={item.id} value={item.id}>{item.shopCode} — {ar ? item.nameAr : item.nameEn}</option>)}</select></label>
       <label>{t("Approval", "الموافقة")}<select className={inputClass} value={approval} onChange={(e) => setApproval(e.target.value)}>
@@ -110,8 +112,8 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
           <button type="button" className={`${buttonClass} print:hidden`} aria-label={`${t("Print profile", "طباعة ملف الموظف")} — ${item.empCode}`} title={t("Print profile", "طباعة ملف الموظف")} onClick={() => setProfileId(item.id)}>
             <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 9V3h12v6M6 18H4V9h16v9h-2M6 14h12v7H6zM17 11h1" /></svg>
           </button>
-          <Link className={buttonClass} href={`/employees/${item.id}/edit`}>{t("Edit", "تعديل")}</Link>
-          {item.approvalStatus === "PENDING_ADMIN_APPROVAL" && <>
+          {isAdmin && <Link className={buttonClass} href={`/employees/${item.id}/edit`}>{t("Edit", "تعديل")}</Link>}
+          {isAdmin && item.approvalStatus === "PENDING_ADMIN_APPROVAL" && <>
             <button type="button" className={buttonClass} onClick={() => setAction({ id: item.id, type: "approve" })}>{t("Approve", "موافقة")}</button>
             <button type="button" className={buttonClass} onClick={() => setAction({ id: item.id, type: "reject" })}>{t("Reject", "رفض")}</button>
           </>}</div></td>

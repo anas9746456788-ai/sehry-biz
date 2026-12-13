@@ -15,6 +15,11 @@ async function main() {
     update: {},
     create: { roleCode: 'SHOP_MANAGER', roleNameEn: 'Shop Manager', roleNameAr: 'مدير الفرع' },
   });
+  const accountantRole = await prisma.role.upsert({
+    where: { roleCode: 'ACCOUNTANT' },
+    update: {},
+    create: { roleCode: 'ACCOUNTANT', roleNameEn: 'Accountant', roleNameAr: 'محاسب' },
+  });
 
   const existingAdmin = await prisma.user.findUnique({ where: { username: 'admin' }, select: { id: true } });
   if (!existingAdmin && process.env.NODE_ENV !== 'production') {
@@ -26,6 +31,19 @@ async function main() {
         fullName: 'System Administrator',
         passwordHash: await hash('Admin@1234', 12),
         roleId: adminRole.id,
+      },
+    });
+  }
+
+  // Dev-only accountant with all-company access; production bootstrap stays admin-only.
+  if (process.env.NODE_ENV !== 'production' &&
+      !(await prisma.user.findUnique({ where: { username: 'accountant1' }, select: { id: true } }))) {
+    await prisma.user.create({
+      data: {
+        username: 'accountant1',
+        fullName: 'Dev Accountant',
+        passwordHash: await hash('Accountant@1234', 12),
+        roleId: accountantRole.id,
       },
     });
   }

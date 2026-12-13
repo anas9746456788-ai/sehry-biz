@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { parseId, requireAdmin } from "@/lib/auth";
+import { parseId, requireAdmin, requireFinanceAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { parseSupplier, supplierError } from "@/lib/suppliers";
@@ -15,7 +15,7 @@ async function supplierId(context: Context) {
 export async function GET(_request: Request, context: Context) {
   await connection();
   try {
-    await requireAdmin();
+    await requireFinanceAccess();
     const supplier = await prisma.supplier.findUnique({ where: { id: await supplierId(context) } });
     if (!supplier) throw new ApiError(404, "NOT_FOUND");
     return jsonResponse(supplier, { headers: { "Cache-Control": "no-store" } });
@@ -25,7 +25,7 @@ export async function GET(_request: Request, context: Context) {
 export async function PATCH(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
-    await requireAdmin();
+    await requireFinanceAccess();
     const id = await supplierId(context);
     return jsonResponse(await prisma.supplier.update({ where: { id }, data: parseSupplier(await readJson(request)) }));
   } catch (error) { return supplierError(error); }

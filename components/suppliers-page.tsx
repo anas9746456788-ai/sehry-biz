@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useLanguage } from "@/components/app-shell";
+import { useLanguage, useSessionUser } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
 import { PrintLayout } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
@@ -47,6 +47,7 @@ export function SupplierForm({ initial, onSaved, onCancel }: { initial?: Supplie
 
 export function SuppliersPage() {
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
+  const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
   const [rows, setRows] = useState<Supplier[]>([]), [editing, setEditing] = useState<Supplier | "new" | null>(null);
   const [search, setSearch] = useState(""), [status, setStatus] = useState(""), [error, setError] = useState(""), [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -62,7 +63,7 @@ export function SuppliersPage() {
   const table = (actions: boolean) => <table className="w-full text-start text-sm"><thead><tr>{columns.map((c) => <th className="border-b border-border p-2 text-start" data-print-code={["vatTrn", "phone"].includes(c.key) ? "" : undefined} key={c.key}>{c.header}</th>)}
     {actions && <th className="border-b border-border p-2 text-start">{t("Actions", "الإجراءات")}</th>}</tr></thead><tbody>
     {data.map((row, i) => <tr key={filtered[i].id}>{columns.map((c) => <td className="border-b border-border p-2" data-print-code={["vatTrn", "phone"].includes(c.key) ? "" : undefined} key={c.key}>{row[c.key as keyof typeof row]}</td>)}
-      {actions && <td className="border-b border-border p-2"><div className="flex gap-2"><button className="underline" onClick={() => setEditing(filtered[i])}>{t("Edit", "تعديل")}</button><button className="underline" onClick={() => void remove(filtered[i])}>{t("Delete", "حذف")}</button></div></td>}</tr>)}</tbody></table>;
+      {actions && <td className="border-b border-border p-2"><div className="flex gap-2"><button className="underline" onClick={() => setEditing(filtered[i])}>{t("Edit", "تعديل")}</button>{isAdmin && <button className="underline" onClick={() => void remove(filtered[i])}>{t("Delete", "حذف")}</button>}</div></td>}</tr>)}</tbody></table>;
   async function remove(s: Supplier) {
     if (!window.confirm(t("Delete this supplier?", "هل تريد حذف المورد؟"))) return;
     try { const r = await fetch(`/api/suppliers/${s.id}`, { method: "DELETE" }); if (!r.ok) throw new Error(`HTTP ${r.status}`); setRevision((n) => n + 1); }

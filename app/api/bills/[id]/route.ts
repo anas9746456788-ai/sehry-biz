@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, assertShopAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { postBill } from "@/lib/accounting";
 import { assertBillSupplier, auditBill, billData, billError, billSelect, managerBill, parseBill } from "@/lib/bills";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +15,7 @@ export async function GET(_request: Request, context: Context) {
     const user = await requireAuth(), id = salesId((await context.params).id), manager = user.role === "SHOP_MANAGER";
     const bill = await prisma.purchaseBill.findFirst({ where: { id, ...(manager ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}) }, select: billSelect });
     if (!bill) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, bill.companyId);
     return jsonResponse(manager ? managerBill(bill) : bill, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return billError(error); }
 }
@@ -27,10 +28,12 @@ export async function PATCH(request: Request, context: Context) {
     if (locking && manager) throw new ApiError(403, "ACCESS_DENIED");
     const input = locking ? null : parseBill(body);
     if (manager && input && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    if (input) await assertShopAccess(user, input.shopId);
     const bill = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_bills WHERE id = ${id} FOR UPDATE`;
       const old = await tx.purchaseBill.findUnique({ where: { id }, select: billSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      assertCompanyAccess(user, old.companyId);
       await assertSalesShop(tx, old.shopId, BigInt(user.id), manager);
       if (old.isLocked) throw new ApiError(409, "BILL_LOCKED");
       if (await tx.supplierPayment.count({ where: { purchaseBillId: id } })) throw new ApiError(409, "BILL_HAS_PAYMENTS");

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { ApiError } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, rejectAccountant, requireAuth } from "@/lib/auth";
 import { employeeError } from "@/lib/employees";
 import { jsonResponse } from "@/lib/serialize";
 import { listTransfers, transferId } from "@/lib/transfers";
@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   await connection();
   try {
     const user = await requireAuth();
+    rejectAccountant(user);
     const query = new URL(request.url).searchParams;
     const slot = query.get("scope") || "all", shop = query.get("shopId"), employee = query.get("employeeId");
     if (!["all", "slot1", "slot2"].includes(slot)) throw new ApiError(400, "INVALID_FILTER");

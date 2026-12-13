@@ -129,7 +129,7 @@ function reportTitle(type: ReportType, ar: boolean) {
 
 export function FinancialReportsPage() {
   const { language } = useLanguage();
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [filters, setFilters] = useState<Filters>({
@@ -137,6 +137,7 @@ export function FinancialReportsPage() {
     columns: datasetColumns.journal,
   });
   const [applied, setApplied] = useState(filters);
+  const activeScope = lockedScope ?? filters.scope;
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -175,12 +176,12 @@ export function FinancialReportsPage() {
   }, [applied]);
 
   const filteredShops = useMemo(() => data?.shops.filter((shop) => {
-    if (filters.scope === "all") return true;
+    if (activeScope === "all") return true;
     const company = data.companies.find((item) => item.id === shop.companyId);
-    return company?.companySlot === (filters.scope === "slot1" ? 1 : 2);
-  }) ?? [], [data, filters.scope]);
-  const selectedCompany = filters.scope === "all" ? undefined : data?.companies.find((item) =>
-    item.companySlot === (filters.scope === "slot1" ? 1 : 2));
+    return company?.companySlot === (activeScope === "slot1" ? 1 : 2);
+  }) ?? [], [data, activeScope]);
+  const selectedCompany = activeScope === "all" ? undefined : data?.companies.find((item) =>
+    item.companySlot === (activeScope === "slot1" ? 1 : 2));
   const summaryItems = data?.summary.map((item) => ({
     label: summaryLabel(item.key, ar), value: formatSar(item.value, ar),
   })) ?? [];
@@ -215,7 +216,7 @@ export function FinancialReportsPage() {
     if (!data) return;
     try {
       await exportToXlsx({
-        fileName: `financial-report-${filters.type}-${filters.scope}`,
+        fileName: `financial-report-${filters.type}-${activeScope}`,
         sheetName: "Financial report",
         columns: data.columns.map((column) => ({ key: column.key, header: ar ? column.ar : column.en, width: 22 })),
         rows: data.rows.map((row) => Object.fromEntries(data.columns.map((column) => {
@@ -244,10 +245,10 @@ export function FinancialReportsPage() {
       <div><h1 className="text-2xl font-bold tracking-tight">{t("Financial Reports", "التقارير المالية")}</h1>
         <p className="mt-1 text-sm text-muted">{t("Financial position and performance", "المركز والأداء المالي")}</p></div>
       <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm" role="group" aria-label={t("Company scope", "نطاق الشركة")}>
-        {(["all", "slot1", "slot2"] as const).map((scope) => {
+        {scopeOptions.map((scope) => {
           const label = scope === "all" ? t("All", "الكل") : nameForSlot(scope === "slot1" ? 1 : 2);
-          return <button key={scope} type="button" aria-pressed={filters.scope === scope} onClick={() => update("scope", scope)}
-            className={`max-w-40 truncate rounded-lg px-3 py-2 text-sm font-semibold ${filters.scope === scope ? "bg-brand-navy text-white" : "text-muted hover:bg-background"}`}>{label}</button>;
+          return <button key={scope} type="button" aria-pressed={activeScope === scope} onClick={() => update("scope", scope)}
+            className={`max-w-40 truncate rounded-lg px-3 py-2 text-sm font-semibold ${activeScope === scope ? "bg-brand-navy text-white" : "text-muted hover:bg-background"}`}>{label}</button>;
         })}
       </div>
     </div>
@@ -295,9 +296,9 @@ export function FinancialReportsPage() {
     {data && !loading && <PrintLayout
       title={reportTitle(data.type, ar)}
       subtitle={data.type === "balance-sheet" ? `${t("As of", "كما في")} ${data.to}` : `${data.from} — ${data.to}`}
-      reference={filters.scope === "all" ? t("All companies", "جميع الشركات") : (ar ? selectedCompany?.nameAr : selectedCompany?.nameEn) ?? ""}
+      reference={activeScope === "all" ? t("All companies", "جميع الشركات") : (ar ? selectedCompany?.nameAr : selectedCompany?.nameEn) ?? ""}
       company={selectedCompany}
-      consolidated={filters.scope === "all"}
+      consolidated={activeScope === "all"}
       signatures
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">

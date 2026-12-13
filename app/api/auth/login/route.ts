@@ -1,5 +1,5 @@
 import { apiError, ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { createSession, validPassword, verifyPassword } from "@/lib/auth";
+import { createSession, isRoleCode, validPassword, verifyPassword } from "@/lib/auth";
 import { clearLoginFailures, loginRetryAfter, recordLoginFailure } from "@/lib/login-rate-limit";
 import { prisma } from "@/lib/prisma";
 
@@ -19,8 +19,7 @@ export async function POST(request: Request) {
       where: { username },
       select: { id: true, passwordHash: true, isActive: true, role: { select: { roleCode: true } } },
     });
-    if (!user || !user.isActive ||
-        (user.role.roleCode !== "FULL_ACCESS_ADMIN" && user.role.roleCode !== "SHOP_MANAGER") ||
+    if (!user || !user.isActive || !isRoleCode(user.role.roleCode) ||
         !(await verifyPassword(body.password, user.passwordHash))) {
       const blockedFor = recordLoginFailure(request, username);
       if (blockedFor) return rateLimited(blockedFor);

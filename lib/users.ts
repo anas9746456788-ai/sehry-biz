@@ -11,6 +11,7 @@ export const userSelect = {
   isActive: true,
   createdAt: true,
   lastLoginAt: true,
+  allowedCompanyId: true,
   role: { select: { roleCode: true } },
   shopAssignments: {
     select: { shopId: true },
@@ -24,11 +25,12 @@ export type UserInput = {
   username: string;
   fullName: string;
   password?: string;
-  role: "FULL_ACCESS_ADMIN" | "SHOP_MANAGER";
+  role: "FULL_ACCESS_ADMIN" | "ACCOUNTANT" | "SHOP_MANAGER";
   preferredLang: "en" | "ar";
   isActive: boolean;
   shopIds: bigint[];
   employeeId?: bigint;
+  allowedCompanyId: bigint | null;
 };
 
 export function parseUserInput(body: unknown, creating: boolean): UserInput {
@@ -36,7 +38,7 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
   const data = body as Record<string, unknown>;
   if (typeof data.username !== "string" || !data.username.trim() || data.username.trim().length > 100 ||
       typeof data.fullName !== "string" || !data.fullName.trim() || data.fullName.trim().length > 150 ||
-      (data.role !== "FULL_ACCESS_ADMIN" && data.role !== "SHOP_MANAGER") ||
+      (data.role !== "FULL_ACCESS_ADMIN" && data.role !== "ACCOUNTANT" && data.role !== "SHOP_MANAGER") ||
       (data.preferredLang !== "en" && data.preferredLang !== "ar") ||
       (typeof data.isActive !== "boolean" && !(creating && data.isActive === undefined)) || !Array.isArray(data.shopIds) ||
       (creating && typeof data.password !== "string") ||
@@ -55,9 +57,12 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
   const shopIds = data.shopIds.map((id: unknown) => typeof id === "string" ? parseId(id) : null);
   if (shopIds.some((id) => id === null) ||
       new Set(data.shopIds).size !== data.shopIds.length ||
-      (data.role === "FULL_ACCESS_ADMIN" && shopIds.length > 0)) {
+      (data.role !== "SHOP_MANAGER" && shopIds.length > 0)) {
     throw new ApiError(400, "INVALID_SHOPS");
   }
+  const allowedCompanyId = data.role !== "ACCOUNTANT" || data.allowedCompanyId === undefined || data.allowedCompanyId === null || data.allowedCompanyId === ""
+    ? null : typeof data.allowedCompanyId === "string" ? parseId(data.allowedCompanyId) ?? undefined : undefined;
+  if (allowedCompanyId === undefined) throw new ApiError(400, "INVALID_COMPANY");
   return {
     username: data.username.trim(),
     fullName: data.fullName.trim(),
@@ -67,6 +72,7 @@ export function parseUserInput(body: unknown, creating: boolean): UserInput {
     isActive: data.isActive !== false,
     shopIds: shopIds.filter((id): id is bigint => id !== null),
     employeeId,
+    allowedCompanyId,
   };
 }
 
@@ -74,6 +80,10 @@ export async function assertShopsExist(tx: Prisma.TransactionClient, ids: bigint
   if (ids.length && await tx.shop.count({ where: { id: { in: ids } } }) !== ids.length) {
     throw new ApiError(400, "INVALID_SHOPS");
   }
+}
+
+export async function assertCompanyExists(tx: Prisma.TransactionClient, id: bigint | null): Promise<void> {
+  if (id !== null && !await tx.company.count({ where: { id } })) throw new ApiError(400, "INVALID_COMPANY");
 }
 
 export async function assertAdminStillActive(tx: Prisma.TransactionClient, actorId: bigint): Promise<void> {

@@ -4,10 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { ReactNode } from "react";
 import type { Company } from "@/components/company-shared";
 
-type Labels = { nameForSlot: (slot: number) => string; updateCompany: (company: Company) => void; companies: Company[]; failed: boolean };
+export type CompanyScope = "all" | "slot1" | "slot2";
+type Labels = { nameForSlot: (slot: number) => string; updateCompany: (company: Company) => void; companies: Company[]; failed: boolean;
+  scopeOptions: CompanyScope[]; lockedScope: "slot1" | "slot2" | null };
 const CompanyLabelsContext = createContext<Labels | null>(null);
+const allScopes: CompanyScope[] = ["all", "slot1", "slot2"];
 
-export function CompanyLabelsProvider({ adminId, language, children }: { adminId: string | null; language: "en" | "ar"; children: ReactNode }) {
+export function CompanyLabelsProvider({ adminId, lockedSlot = null, language, children }: { adminId: string | null; lockedSlot?: number | null; language: "en" | "ar"; children: ReactNode }) {
   const [cache, setCache] = useState<{ userId: string; companies: Company[]; failed: boolean } | null>(null);
   useEffect(() => {
     if (!adminId) return;
@@ -31,7 +34,9 @@ export function CompanyLabelsProvider({ adminId, language, children }: { adminId
     const company = current.companies.find((item) => item.companySlot === slot);
     return company ? (language === "ar" ? company.nameAr : company.nameEn) : language === "ar" ? `الشركة ${slot}` : `Company ${slot}`;
   };
-  return <CompanyLabelsContext.Provider value={{ nameForSlot, updateCompany, companies: current?.companies ?? [], failed: current?.failed ?? false }}>{children}</CompanyLabelsContext.Provider>;
+  const lockedScope = lockedSlot === 1 ? "slot1" : lockedSlot === 2 ? "slot2" : null;
+  return <CompanyLabelsContext.Provider value={{ nameForSlot, updateCompany, companies: current?.companies ?? [], failed: current?.failed ?? false,
+    scopeOptions: lockedScope ? [lockedScope] : allScopes, lockedScope }}>{children}</CompanyLabelsContext.Provider>;
 }
 
 export function useOptionalCompanyLabels() { return useContext(CompanyLabelsContext); }

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertShopAccess, enforceCompanyId, getAuthorizedShopIds, isFinanceRole, requireAuth, scopedCompanyId } from "@/lib/auth";
 import { cashControlSummary, depositSelect, depositWhere, managerDeposit, parseDeposit, parseDepositFilters, submitDeposit } from "@/lib/cash-control";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -19,13 +19,16 @@ export async function GET(request: Request) {
       });
       return jsonResponse({ rows: rows.map(managerDeposit) }, { headers: { "Cache-Control": "no-store" } });
     }
-    if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    if (!isFinanceRole(user.role)) throw new ApiError(403, "ACCESS_DENIED");
     const filters = parseDepositFilters(new URL(request.url).searchParams);
+    filters.companyId = enforceCompanyId(user, filters.companyId);
+    await assertShopAccess(user, filters.shopId);
+    const scoped = scopedCompanyId(user);
     const result = await prisma.$transaction(async (tx) => {
       const [deposits, summary, companies, shops] = await Promise.all([
         tx.cashDeposit.findMany({ where: depositWhere(filters), select: depositSelect, orderBy: [{ depositDate: "desc" }, { id: "desc" }], take: 500 }),
         cashControlSummary(tx, filters.companyId),
-        tx.company.findMany({ select: { id: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true }, orderBy: { companySlot: "asc" } }),
+        tx.company.findMany({ where: scoped === null ? {} : { id: scoped }, select: { id: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true }, orderBy: { companySlot: "asc" } }),
         tx.shop.findMany({ where: { companyId: filters.companyId }, select: { id: true, companyId: true, shopCode: true, nameEn: true, nameAr: true, status: true }, orderBy: { shopCode: "asc" } }),
       ]);
       return { deposits, summary, companies, shops };
@@ -40,7 +43,7 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await requireAuth();
     const manager = user.role === "SHOP_MANAGER";
-    if (!manager && user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    if (!manager && !isFinanceRole(user.role)) throw new ApiError(403, "ACCESS_DENIED");
     let body: unknown, file: File | null = null;
     if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
       const form = await readUploadForm(request), payload = form.get("payload"), upload = form.get("file");
@@ -52,6 +55,7 @@ export async function POST(request: Request) {
     const input = parseDeposit(body);
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     if (manager && input.verifyNow) throw new ApiError(403, "ACCESS_DENIED");
+    await assertShopAccess(user, input.shopId);
     if (file) url = await saveImage(file, "deposits", 250 * 1024);
     const slip = url;
     const row = await prisma.$transaction((tx) => submitDeposit(tx, input, { id: BigInt(user.id), manager }, slip), { timeout: 20000 });

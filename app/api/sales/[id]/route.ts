@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, assertShopAccess, getAuthorizedShopIds, isFinanceRole, requireAdmin, requireAuth } from "@/lib/auth";
 import { postSale } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
@@ -16,6 +16,7 @@ export async function GET(_request: Request, context: Context) {
       shop: { userAssignments: { some: { userId: BigInt(user.id) } } },
     } : {}) }, select: salesSelect });
     if (!sale) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, sale.companyId);
     if (user.role === "SHOP_MANAGER" && !(await getAuthorizedShopIds(BigInt(user.id))).includes(sale.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     return jsonResponse(user.role === "SHOP_MANAGER" ? managerSale(sale) : { ...sale, breakdown: saleBreakdown(sale) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return salesError(error); }
@@ -25,7 +26,7 @@ export async function PATCH(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth();
-    if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    if (!isFinanceRole(user.role)) throw new ApiError(403, "ACCESS_DENIED");
     const id = salesId((await context.params).id), payload = await readJson(request);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ApiError(400, "INVALID_INPUT");
     const body = payload as Record<string, unknown>;
@@ -35,10 +36,12 @@ export async function PATCH(request: Request, context: Context) {
       await tx.$queryRaw`SELECT id FROM daily_pos_sales WHERE id = ${id} FOR UPDATE`;
       const old = await tx.dailyPosSale.findUnique({ where: { id }, select: salesSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      assertCompanyAccess(user, old.companyId);
       if (old.isLocked) throw new ApiError(409, "SALE_LOCKED");
       let data;
       let calculated: Awaited<ReturnType<typeof calculateSale>> | undefined;
       if (input) {
+        await assertShopAccess(user, input.shopId);
         const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), false);
         if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
         calculated = await calculateSale(tx, shop.companyId, input);
@@ -60,8 +63,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAuth();
-    if (user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "ACCESS_DENIED");
+    const user = await requireAdmin();
     const id = salesId((await context.params).id);
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM daily_pos_sales WHERE id = ${id} FOR UPDATE`;

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { ApiError } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, rejectAccountant, requireAuth } from "@/lib/auth";
 import { assertEmployeeShop, employeeError } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -10,6 +10,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   await connection();
   try {
     const user = await requireAuth(), id = transferId((await context.params).id);
+    rejectAccountant(user);
     const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
     const shops = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id} FOR SHARE`;

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertShopAccess, enforceCompanyId, requireFinanceAccess, scopedCompanyId } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { parseSettlement, parseSettlementFilters, recordSettlement, reversedChannelSaleIds, settlementQueueSelect, settlementSelect, settlementSummary } from "@/lib/settlements";
@@ -10,8 +10,11 @@ import { readUploadForm, removeImage, saveImage } from "@/lib/storage";
 export async function GET(request: Request) {
   await connection();
   try {
-    await requireAdmin();
+    const user = await requireFinanceAccess();
     const f = parseSettlementFilters(new URL(request.url).searchParams);
+    f.companyId = enforceCompanyId(user, f.companyId);
+    await assertShopAccess(user, f.shopId);
+    const scoped = scopedCompanyId(user);
     const date = f.from || f.to ? { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } : undefined;
     const result = await prisma.$transaction(async (tx) => {
       const reversedSaleIds = await reversedChannelSaleIds(tx, f.companyId);
@@ -23,7 +26,7 @@ export async function GET(request: Request) {
         tx.channelSettlement.findMany({ where: { companyId: f.companyId, shopId: f.shopId, salesChannelId: f.salesChannelId,
           settlementDate: date }, select: settlementSelect, orderBy: [{ settlementDate: "desc" }, { id: "desc" }] }),
         settlementSummary(tx, f.companyId),
-        tx.company.findMany({ select: { id: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true }, orderBy: { companySlot: "asc" } }),
+        tx.company.findMany({ where: scoped === null ? {} : { id: scoped }, select: { id: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true }, orderBy: { companySlot: "asc" } }),
         tx.shop.findMany({ where: { companyId: f.companyId }, select: { id: true, companyId: true, shopCode: true, nameEn: true, nameAr: true }, orderBy: { shopCode: "asc" } }),
         tx.salesChannel.findMany({ where: { companyId: f.companyId }, select: { id: true, companyId: true, nameEn: true, nameAr: true, channelType: true }, orderBy: { nameEn: "asc" } }),
       ]);
@@ -36,7 +39,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   let url: string | null = null;
   try {
-    const user = await requireAdmin();
+    const user = await requireFinanceAccess();
     assertSameOrigin(request);
     let body: unknown, file: File | null = null;
     if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
@@ -47,6 +50,7 @@ export async function POST(request: Request) {
       file = upload;
     } else body = await readJson(request);
     const input = parseSettlement(body);
+    enforceCompanyId(user, input.companyId);
     if (file) url = await saveImage(file, "settlements", 250 * 1024);
     const slip = url;
     const row = await prisma.$transaction((tx) => recordSettlement(tx, input, BigInt(user.id), slip), { timeout: 20000 });

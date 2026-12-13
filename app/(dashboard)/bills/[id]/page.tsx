@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { BillDetail } from "@/components/bill-detail";
-import { getCurrentSession } from "@/lib/auth";
+import { getCurrentSession, isFinanceRole } from "@/lib/auth";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentSession();
   if (!user) redirect("/login");
-  if (user.role !== "FULL_ACCESS_ADMIN") redirect("/");
+  if (!isFinanceRole(user.role)) redirect("/");
   return <BillDetail id={(await params).id} />;
 }
 export default function Page({ params }: { params: Promise<{ id: string }> }) { return <Suspense fallback={null}><Content params={params} /></Suspense>; }

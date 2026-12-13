@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { postExpense } from "@/lib/accounting";
 import { apiError, ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, requireAdmin, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, assertShopAccess, getAuthorizedShopIds, requireAdmin, requireAuth } from "@/lib/auth";
 import { auditExpense, expenseData, expenseSelect, managerExpense, parseExpense } from "@/lib/expenses";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -15,6 +15,7 @@ export async function GET(_request: Request, context: Context) {
     const user = await requireAuth(), manager = user.role === "SHOP_MANAGER", id = salesId((await context.params).id);
     const row = await prisma.companyExpense.findFirst({ where: { id, ...(manager ? { shop: { userAssignments: { some: { userId: BigInt(user.id) } } } } : {}) }, select: expenseSelect });
     if (!row) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, row.companyId);
     if (manager) return jsonResponse(managerExpense(row), { headers: { "Cache-Control": "no-store" } });
     const [employee, vehicle] = await Promise.all([
       row.empId ? prisma.employee.findUnique({ where: { id: row.empId }, select: { empCode: true, nameEn: true, nameAr: true } }) : null,
@@ -32,10 +33,12 @@ export async function PATCH(request: Request, context: Context) {
     if (locking && manager) throw new ApiError(403, "ACCESS_DENIED");
     const input = locking ? null : parseExpense(body);
     if (manager && input && (!input.shopId || !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId))) throw new ApiError(403, "ACCESS_DENIED");
+    if (input) { assertCompanyAccess(user, input.companyId); await assertShopAccess(user, input.shopId); }
     const row = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM company_expenses WHERE id = ${id} FOR UPDATE`;
       const old = await tx.companyExpense.findUnique({ where: { id }, select: expenseSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      assertCompanyAccess(user, old.companyId);
       if (manager) { if (!old.shopId) throw new ApiError(403, "ACCESS_DENIED"); await assertSalesShop(tx, old.shopId, BigInt(user.id), true); }
       if (old.isLocked) throw new ApiError(409, "EXPENSE_LOCKED");
       const data = input ? await expenseData(tx, input, BigInt(user.id), manager, old) : { isLocked: true };

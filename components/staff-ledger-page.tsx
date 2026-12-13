@@ -48,9 +48,10 @@ function AdvanceActions({ row, onSaved }: { row: Advance; onSaved: () => void })
 }
 
 export function StaffLedgerPage() {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
-  const [scope, setScope] = useState("all"), [shopFilter, setShopFilter] = useState(""), [empFilter, setEmpFilter] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const [scopeState, setScope] = useState("all"), [shopFilter, setShopFilter] = useState(""), [empFilter, setEmpFilter] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const scope = lockedScope ?? scopeState;
   const [data, setData] = useState<Data | null>(null), [loadedKey, setLoadedKey] = useState(""), [revision, setRevision] = useState(0), [error, setError] = useState("");
   const [kind, setKind] = useState<"ADVANCE" | "LEAVE">("ADVANCE"), [shopId, setShopId] = useState(""), [empId, setEmpId] = useState(""), [date, setDate] = useState(today);
   const [amount, setAmount] = useState(""), [monthly, setMonthly] = useState("0"), [leaveType, setLeaveType] = useState("PAID"), [remarks, setRemarks] = useState(""), [busy, setBusy] = useState(false);
@@ -113,7 +114,7 @@ export function StaffLedgerPage() {
       <div className="flex gap-2"><button type="button" className={buttonClass} onClick={print} disabled={!data || loadedKey !== key}>{t("Print A4", "طباعة A4")}</button>
         <button type="button" className={buttonClass} onClick={() => void excel()} disabled={!data || loadedKey !== key}>{t("Export Excel", "تصدير Excel")}</button></div></div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="flex flex-wrap gap-2 rounded-xl border border-brand-gold/40 bg-brand-navy p-2">
-      {["all", "slot1", "slot2"].map((item) => <button key={item} type="button" aria-pressed={scope === item} title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}
+      {scopeOptions.map((item) => <button key={item} type="button" aria-pressed={scope === item} title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}
         onClick={() => { setScope(item); setShopFilter(""); setEmpFilter(""); setShopId(""); setEmpId(""); }}
         className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
         {item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>

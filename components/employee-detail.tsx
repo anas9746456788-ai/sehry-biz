@@ -33,7 +33,7 @@ function Lightbox({ document, onClose }: { document: Document; onClose: () => vo
   </dialog>;
 }
 
-export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
+export function EmployeeDetail({ id, admin, finance = admin }: { id: string; admin: boolean; finance?: boolean }) {
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
@@ -67,7 +67,7 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
       .then(setHistory).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load transfer history:", cause); setError("SERVER_ERROR"); } });
     return () => controller.abort();
   }, [id]);
-  const salary = admin && employee && "grossSalary" in employee ? employee : null;
+  const salary = finance && employee && "grossSalary" in employee ? employee : null;
   const display = (value: string | null | undefined) => value || "—";
   const date = (value: string | null | undefined) => value ? value.slice(0, 10) : "—";
   const name = (value: { nameEn: string; nameAr: string } | null) => value ? `${value.nameEn} / ${value.nameAr}` : "—";
@@ -160,10 +160,10 @@ export function EmployeeDetail({ id, admin }: { id: string; admin: boolean }) {
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t("Employee dossier", "ملف الموظف")}</h1>
       <div className="flex flex-wrap gap-2">
-        <Link className={buttonClass} href={admin ? "/employees" : "/"}>{t("Back", "العودة")}</Link>
+        <Link className={buttonClass} href={finance ? "/employees" : "/"}>{t("Back", "العودة")}</Link>
         {admin && employee?.employmentStatus === "ACTIVE" && !loading && <Link className={`${buttonClass} print:hidden`} href={`/settings/lookups?section=users&employeeId=${encodeURIComponent(employee.id)}`}>{t("Set as Shop User", "تعيين كمستخدم للمحل")}</Link>}
         {admin && <button type="button" className={`${buttonClass} bg-brand-gold text-brand-navy print:hidden`} disabled={!employee || loading} onClick={() => setProfilePrint(true)}>{t("Print Profile (A4)", "طباعة ملف الموظف")}</button>}
-        <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => setTransfer(true)}>{t("Transfer / Change status", "نقل / تغيير الحالة")}</button>
+        {(admin || !finance) && <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => setTransfer(true)}>{t("Transfer / Change status", "نقل / تغيير الحالة")}</button>}
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={print}>{t("Print A4 / PDF", "طباعة A4 / PDF")}</button>
         <button type="button" className={buttonClass} disabled={!employee || loading} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button>
       </div>

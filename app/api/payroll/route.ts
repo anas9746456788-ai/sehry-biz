@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertCompanyAccess, companyScopeWhere, requireFinanceAccess } from "@/lib/auth";
 import { payrollAmountInWords } from "@/lib/payroll-amount-words";
 import { buildPayrollPreview, parsePayrollPreview, payrollPreviewFingerprint } from "@/lib/payroll-preview";
 import { prisma } from "@/lib/prisma";
@@ -12,8 +12,9 @@ import { bodyObject } from "@/lib/staff-ledger";
 export async function GET() {
   await connection();
   try {
-    await requireAdmin();
+    const user = await requireFinanceAccess();
     const runs = await prisma.payrollRun.findMany({
+      where: companyScopeWhere(user),
       select: { id: true, companyId: true, payMonth: true, payDate: true, status: true, createdAt: true,
         company: { select: { nameEn: true, nameAr: true } }, _count: { select: { salarySlips: true } } },
       orderBy: [{ payMonth: "desc" }, { id: "desc" }],
@@ -27,9 +28,10 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin();
+    const user = await requireFinanceAccess();
     const raw = bodyObject(await readJson(request));
     const input = parsePayrollPreview(raw);
+    assertCompanyAccess(user, input.companyId);
     if (typeof raw.previewFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(raw.previewFingerprint)) throw new ApiError(400, "PREVIEW_REQUIRED");
     if (typeof raw.payDate !== "string") throw new ApiError(400, "INVALID_DATE");
     const payDate = salesDate(raw.payDate);

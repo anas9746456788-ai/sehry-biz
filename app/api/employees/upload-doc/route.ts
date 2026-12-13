@@ -1,5 +1,5 @@
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
-import { getAuthorizedShopIds, parseId, requireAuth } from "@/lib/auth";
+import { getAuthorizedShopIds, parseId, rejectAccountant, requireAuth } from "@/lib/auth";
 import { assertEmployeeShop, employeeError, employeeSelect } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -11,6 +11,7 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     const user = await requireAuth();
+    rejectAccountant(user);
     const form = await readUploadForm(request);
     const file = form.get("file"), rawId = form.get("employeeId"), field = form.get("field");
     const id = typeof rawId === "string" ? parseId(rawId) : null;
@@ -41,6 +42,7 @@ export async function DELETE(request: Request) {
     try {
       assertSameOrigin(request);
       const user = await requireAuth(), body = await readJson(request);
+      rejectAccountant(user);
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
       const { employeeId, field } = body as Record<string, unknown>;
       const id = typeof employeeId === "string" ? parseId(employeeId) : null;

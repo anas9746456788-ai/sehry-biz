@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin, requireAuth } from "@/lib/auth";
+import { requireAuth, requireFinanceAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { parseSupplier, supplierError } from "@/lib/suppliers";
@@ -22,7 +22,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    await requireAdmin();
+    await requireFinanceAccess();
     const supplier = await prisma.supplier.create({ data: parseSupplier(await readJson(request)) });
     return jsonResponse(supplier, { status: 201 });
   } catch (error) { return supplierError(error); }

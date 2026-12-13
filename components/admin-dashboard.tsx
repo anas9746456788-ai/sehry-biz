@@ -31,11 +31,12 @@ const iconPaths = [
 ] as const;
 
 export function AdminDashboard() {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
-  const [scope, setScope] = useState<DashboardScope>("all");
+  const [scopeState, setScope] = useState<DashboardScope>("all");
+  const scope = lockedScope ?? scopeState;
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -120,7 +121,7 @@ export function AdminDashboard() {
       <div><h1 className="text-2xl font-bold tracking-tight">{t("Overview", "نظرة عامة")}</h1>
         <p className="mt-1 text-sm text-muted">{dateLabel}</p></div>
       <div role="group" aria-label={t("Company scope", "نطاق الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
-        {(["all", "slot1", "slot2"] as const).map((value) => {
+        {scopeOptions.map((value) => {
           const label = value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2);
           return <button key={value} type="button" aria-pressed={scope === value} title={label} onClick={() => chooseScope(value)}
             className={`max-w-40 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${scope === value ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{label}</button>;

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { enforceCompanyId, requireAdmin, requireFinanceAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
 import { parseSalesChannel, salesChannelSelect } from "@/lib/sales-channels";
@@ -10,10 +10,11 @@ import { Prisma } from "@prisma/client";
 export async function GET(request: Request) {
   await connection();
   try {
-    await requireAdmin();
-    const companyId = new URL(request.url).searchParams.get("companyId");
+    const user = await requireFinanceAccess();
+    const requested = new URL(request.url).searchParams.get("companyId");
+    const companyId = enforceCompanyId(user, requested ? salesId(requested) : undefined);
     return jsonResponse(await prisma.salesChannel.findMany({
-      where: companyId ? { companyId: salesId(companyId) } : {},
+      where: companyId ? { companyId } : {},
       select: salesChannelSelect, orderBy: [{ companyId: "asc" }, { nameEn: "asc" }],
     }), { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiError(error); }

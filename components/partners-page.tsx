@@ -29,9 +29,10 @@ const dateOnly = (value: string) => value.slice(0, 10);
 const emptyTransaction = () => ({ shopId: "", txnType: "FIXED_PAYOUT", txnDate: today(), txnMonth: today().slice(0, 7), amount: "", paymentMethod: "CASH", refNo: "", remarks: "" });
 
 export function PartnersPage({ id }: { id?: string }) {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar", t = (en: string, arabic: string) => ar ? arabic : en;
-  const [scope, setScope] = useState<Scope>("all"), [list, setList] = useState<ListData | null>(null), [detail, setDetail] = useState<DetailData | null>(null);
+  const [scopeState, setScope] = useState<Scope>("all"), [list, setList] = useState<ListData | null>(null), [detail, setDetail] = useState<DetailData | null>(null);
+  const scope = lockedScope ?? scopeState;
   const [revision, setRevision] = useState(0), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Partner | "new" | null>(null), [partner, setPartner] = useState(emptyPartner);
   const [link, setLink] = useState(emptyLink), [entry, setEntry] = useState(emptyTransaction);
@@ -136,7 +137,7 @@ export function PartnersPage({ id }: { id?: string }) {
           <button type="button" className={buttonClass} onClick={print} disabled={!list || loadedKey !== queryKey}>{t("Print A4", "طباعة A4")}</button>
           <button type="button" className={buttonClass} onClick={() => void exportList()} disabled={!list || loadedKey !== queryKey}>{t("Export Excel", "تصدير Excel")}</button></>}</div></div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="flex flex-wrap gap-2 rounded-xl border border-brand-gold/40 bg-brand-navy p-2">
-      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2)}
+      {scopeOptions.map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2)}
         onClick={() => { setScope(value); setShopFilter(""); setLink(emptyLink); setEntry(emptyTransaction()); setDetail(null); }}
         className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
         {value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2)}</button>)}</div>

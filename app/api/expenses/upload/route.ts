@@ -1,5 +1,5 @@
 import { apiError, ApiError, assertSameOrigin } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertCompanyAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { auditExpense, expenseSelect, managerExpense } from "@/lib/expenses";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
@@ -13,8 +13,9 @@ export async function POST(request: Request) {
     const user = await requireAuth(), manager = user.role === "SHOP_MANAGER", form = await readUploadForm(request);
     const idValue = form.get("expenseId"), file = form.get("file");
     if (typeof idValue !== "string" || !(file instanceof File) || form.getAll("file").length !== 1) throw new ApiError(400, "INVALID_UPLOAD");
-    const id = salesId(idValue), existing = await prisma.companyExpense.findUnique({ where: { id }, select: { shopId: true } });
+    const id = salesId(idValue), existing = await prisma.companyExpense.findUnique({ where: { id }, select: { shopId: true, companyId: true } });
     if (!existing) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, existing.companyId);
     if (manager && (!existing.shopId || !(await getAuthorizedShopIds(BigInt(user.id))).includes(existing.shopId))) throw new ApiError(403, "ACCESS_DENIED");
     url = await saveExpenseDocument(file); const savedUrl = url;
     const row = await prisma.$transaction(async (tx) => {

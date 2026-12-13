@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Prisma } from "@prisma/client";
 import { useLanguage } from "@/components/app-shell";
+import { useCompanyLabels } from "@/components/company-labels";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
 import { DocumentCard } from "@/components/document-card";
 import { PrintLayout, PrintSummary } from "@/components/print-layout";
@@ -24,6 +25,7 @@ const amountPattern = /^\d{1,13}(?:\.\d{1,2})?$/;
 
 export function CashControlPage() {
   const { language } = useLanguage(), ar = language === "ar";
+  const { lockedScope } = useCompanyLabels();
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [data, setData] = useState<Data | null>(null), [companies, setCompanies] = useState<Company[]>([]);
   const [filters, setFilters] = useState({ companyId: "", shopId: "", from: "", to: "", status: "" });
@@ -152,10 +154,10 @@ export function CashControlPage() {
         <button type="button" disabled={loading || !data} className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div></div>
     {error && <p role="alert" className="text-status-danger">{(messages[error] ?? ["Could not complete the request. Please try again.", "تعذر إكمال الطلب. حاول مجددًا."])[ar ? 1 : 0]}</p>}
     <div role="group" aria-label={t("Company", "الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
-      {[{ id: "", label: t("All", "الكل") }, ...companies.map((c) => ({ id: c.id, label: name(c) }))].map((item) =>
-        <button key={item.id || "all"} type="button" disabled={saving} aria-pressed={filters.companyId === item.id} title={item.label}
+      {[...(lockedScope ? [] : [{ id: "", label: t("All", "الكل") }]), ...companies.map((c) => ({ id: c.id, label: name(c) }))].map((item) =>
+        <button key={item.id || "all"} type="button" disabled={saving} aria-pressed={filters.companyId === item.id || (!!lockedScope && !filters.companyId)} title={item.label}
           onClick={() => { if (filters.companyId !== item.id) filter({ companyId: item.id, shopId: "" }); }}
-          className={`max-w-56 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${filters.companyId === item.id ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{item.label}</button>)}
+          className={`max-w-56 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${filters.companyId === item.id || (!!lockedScope && !filters.companyId) ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{item.label}</button>)}
     </div>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{kpis.map((item) => <article key={item.label} className="rounded-xl border border-border bg-surface p-4">
       <h2 className="text-sm text-muted">{item.label}</h2><strong className="mt-2 block text-xl tabular-nums">{item.value}</strong></article>)}</div>

@@ -60,3 +60,11 @@ See [docs/SECURITY_AND_DEPLOYMENT.md](docs/SECURITY_AND_DEPLOYMENT.md) for the A
 - Focused tests: `npx tsx --test tests/sales-calc.test.ts tests/channel-settlements.test.ts tests/gl-calculation.test.ts tests/financial-reports.test.ts`. Set `CHANNEL_SETTLEMENT_DB_TEST=1` for rollback-only database/accounting/trigger tests and `CHANNEL_SETTLEMENT_TEST_URL=http://localhost:3000` for API/RBAC tests against a running development server. Then run `npm run lint` and `npm run build`.
 
 Do not overwrite `prisma/schema.prisma`, upgrade Prisma, or rerun `create-next-app`. Upgrade 2 is not included.
+
+## v1.1 Upgrade 3: Accountant role
+
+- Migration `add_accountant_role_and_company_scope` adds the `ACCOUNTANT` row to `roles` (idempotent) and a nullable `users.allowed_company_id`; a trigger rejects a company scope on any non-accountant user. `npx prisma db seed` runs `prisma/seed.ts` and, outside production only, creates `accountant1` / `Accountant@1234` with all-company access.
+- Settings → Users supports **Admin**, **Accountant** and **Shop Manager**. Accountants get a **Company Access** choice: All Companies or one real company. Role/scope changes are audited (`USER_ROLE_SCOPE`).
+- Accountants use the admin workspace for Dashboard, Daily Sales, Settlements, Cash Control, Bills, Expenses, Suppliers, Partners, Staff Ledger, Accounting, Reports, Alerts, read-only Employees and Payroll drafts/WPS/payslips. Settings, Users, Shops, Lookups, Sales Channels changes, Audit Log, reversals, payroll final approval, deleting sales, bills, expenses or suppliers and HR master-data changes remain admin-only (APIs `403`, pages redirect).
+- A single-company accountant is scoped server-side: switcher and lists show only that company, and requests for another company, shop, record or slip return `403`.
+- Tests: `npx tsx --test tests/accountant-rbac.test.ts`; `ACCOUNTANT_DB_TEST=1` for rollback-only database checks and `ACCOUNTANT_RBAC_TEST_URL=http://localhost:3000` for the three-role API/page matrix.

@@ -1,5 +1,5 @@
 import { ApiError, assertSameOrigin } from "@/lib/api";
-import { getAuthorizedShopIds, requireAuth } from "@/lib/auth";
+import { assertShopAccess, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, auditSale, managerSale, salesError, salesId, salesSelect } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     if (!existing) throw new ApiError(404, "NOT_FOUND");
     const manager = user.role === "SHOP_MANAGER";
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(existing.shopId)) throw new ApiError(403, "ACCESS_DENIED");
+    await assertShopAccess(user, existing.shopId);
     url = await saveSalesDocument(file);
     const savedUrl = url;
     const sale = await prisma.$transaction(async (tx) => {

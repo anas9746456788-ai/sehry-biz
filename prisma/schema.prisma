@@ -39,13 +39,14 @@ model Company {
   salesChannels      SalesChannel[]
   channelSettlements ChannelSettlement[]
   cashDeposits       CashDeposit[]
+  scopedUsers        User[]              @relation("UserAllowedCompany")
 
   @@map("companies")
 }
 
 model Role {
   id         BigInt @id @default(autoincrement())
-  roleCode   String @unique @map("role_code") @db.VarChar(50) // FULL_ACCESS_ADMIN, SHOP_MANAGER
+  roleCode   String @unique @map("role_code") @db.VarChar(50) // FULL_ACCESS_ADMIN, ACCOUNTANT, SHOP_MANAGER
   roleNameEn String @map("role_name_en") @db.VarChar(100)
   roleNameAr String @map("role_name_ar") @db.VarChar(100)
   users      User[]
@@ -54,24 +55,28 @@ model Role {
 }
 
 model User {
-  id            BigInt    @id @default(autoincrement())
-  empId         BigInt?   @map("emp_id")
-  username      String    @unique @db.VarChar(100)
-  passwordHash  String    @map("password_hash")
-  fullName      String    @map("full_name") @db.VarChar(150)
-  roleId        BigInt    @map("role_id")
-  preferredLang String    @default("en") @map("preferred_lang") @db.VarChar(5)
-  isActive      Boolean   @default(true) @map("is_active")
-  lastLoginAt   DateTime? @map("last_login_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
+  id               BigInt    @id @default(autoincrement())
+  empId            BigInt?   @map("emp_id")
+  username         String    @unique @db.VarChar(100)
+  passwordHash     String    @map("password_hash")
+  fullName         String    @map("full_name") @db.VarChar(150)
+  roleId           BigInt    @map("role_id")
+  preferredLang    String    @default("en") @map("preferred_lang") @db.VarChar(5)
+  isActive         Boolean   @default(true) @map("is_active")
+  lastLoginAt      DateTime? @map("last_login_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  // ACCOUNTANT company scope: null = all companies, otherwise restricted to one company.
+  allowedCompanyId BigInt?   @map("allowed_company_id")
 
   role                       Role                 @relation(fields: [roleId], references: [id])
+  allowedCompany             Company?             @relation("UserAllowedCompany", fields: [allowedCompanyId], references: [id], onDelete: Restrict)
   shopAssignments            UserShopAssignment[]
   recordedChannelSettlements ChannelSettlement[]  @relation("ChannelSettlementRecordedBy")
   verifiedChannelSettlements ChannelSettlement[]  @relation("ChannelSettlementVerifiedBy")
   submittedCashDeposits      CashDeposit[]        @relation("CashDepositSubmittedBy")
   verifiedCashDeposits       CashDeposit[]        @relation("CashDepositVerifiedBy")
 
+  @@index([allowedCompanyId])
   @@map("users")
 }
 

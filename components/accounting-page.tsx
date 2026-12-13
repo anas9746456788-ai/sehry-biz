@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
-import { useLanguage } from "@/components/app-shell";
+import { useLanguage, useSessionUser } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
 import { PrintLayout, PrintSummary } from "@/components/print-layout";
 import type { DashboardScope } from "@/lib/dashboard-types";
+import { useCompanyLabels } from "@/components/company-labels";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 
 type Company = { id: string; companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null };
@@ -41,7 +42,10 @@ export function AccountingPage() {
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [tab, setTab] = useState<"journal" | "ledger" | "audit">("journal");
-  const [scope, setScope] = useState<DashboardScope>("all");
+  const { lockedScope, scopeOptions } = useCompanyLabels();
+  const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
+  const [scopeState, setScope] = useState<DashboardScope>("all");
+  const scope = lockedScope ?? scopeState;
   const [kind, setKind] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -224,7 +228,7 @@ export function AccountingPage() {
     </div>
     {error && <p role="alert" className="text-status-danger">{message}</p>}
     <div role="tablist" aria-label={t("Accounting sections", "أقسام المحاسبة")} className="flex flex-wrap gap-2 border-b border-border pb-2">
-      {(["journal", "ledger", "audit"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value}
+      {(isAdmin ? ["journal", "ledger", "audit"] as const : ["journal", "ledger"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value}
         onClick={() => { setTab(value); setSelectedId(""); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab === value ? "bg-brand-navy text-white" : "hover:bg-background"}`}>
         {value === "journal" ? t("Vouchers", "القيود") : value === "ledger" ? t("Ledger", "الأستاذ") : t("Audit log", "سجل المراجعة")}
       </button>)}
@@ -233,7 +237,7 @@ export function AccountingPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">{t("Company", "الشركة")}<select className={inputClass} value={scope} onChange={(event) => {
           setScope(event.target.value as DashboardScope); setShopId(""); setSelectedId("");
-        }}>{(["all", "slot1", "slot2"] as const).map((value) => <option key={value} value={value}>{companyScopeName(value)}</option>)}</select></label>
+        }}>{scopeOptions.map((value) => <option key={value} value={value}>{companyScopeName(value)}</option>)}</select></label>
         <label className="text-sm">{t("From", "من")}<input type="date" className={inputClass} value={from} onChange={(event) => setFrom(event.target.value)} /></label>
         <label className="text-sm">{t("To", "إلى")}<input type="date" className={inputClass} value={to} onChange={(event) => setTo(event.target.value)} /></label>
         {tab === "audit" ? <label className="text-sm">{t("Record type", "نوع السجل")}<select className={inputClass} value={auditTable} onChange={(event) => setAuditTable(event.target.value)}>
@@ -292,7 +296,7 @@ export function AccountingPage() {
               <td className="p-2"><span>{accountName(line.account)}</span>{line.shopId && shopMap.get(line.shopId) &&
                 <span className="mt-1 block text-xs text-muted">{shopMap.get(line.shopId)!.shopCode} — {ar ? shopMap.get(line.shopId)!.nameAr : shopMap.get(line.shopId)!.nameEn}</span>}</td>
               <td className="p-2 text-end tabular-nums">{line.debit}</td><td className="p-2 text-end tabular-nums">{line.credit}</td></tr>)}</tbody></table></div>
-          {!selected.isReversal && !reversed.has(selected.id) && <details className="mt-4 rounded-lg border border-border p-3">
+          {isAdmin && !selected.isReversal && !reversed.has(selected.id) && <details className="mt-4 rounded-lg border border-border p-3">
             <summary className="cursor-pointer font-semibold">{t("Create reversal / credit note", "إنشاء عكس / إشعار دائن")}</summary>
             <div className="mt-3 space-y-3"><label className="block text-sm">{t("Posting date", "تاريخ القيد")}<input type="date" className={inputClass} max={today()} value={reversalDate} onChange={(event) => setReversalDate(event.target.value)} /></label>
               <label className="block text-sm">{t("Reason", "السبب")}<textarea className={inputClass} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>

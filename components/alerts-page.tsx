@@ -16,14 +16,15 @@ import type { JsonSafe } from "@/lib/serialize";
 type Alerts = JsonSafe<Awaited<ReturnType<typeof getAlerts>>>;
 
 export function AlertsPage() {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const params = useSearchParams();
   const initialScope = params.get("scope");
   const initialSeverity = params.get("severity");
-  const [scope, setScope] = useState(initialScope === "slot1" || initialScope === "slot2" ? initialScope : "all");
+  const [scopeState, setScope] = useState(initialScope === "slot1" || initialScope === "slot2" ? initialScope : "all");
+  const scope = lockedScope ?? scopeState;
   const [severity, setSeverity] = useState<string>(
     initialSeverity && (expirySeverities.includes(initialSeverity as ExpirySeverity) || initialSeverity === "ACTION_REQUIRED") ? initialSeverity : "ALL",
   );
@@ -102,7 +103,7 @@ export function AlertsPage() {
       </button>)}
     </div>
     <div role="group" aria-label={t("VAT company scope", "نطاق الشركة الضريبية")} className="mb-4 flex flex-wrap gap-2 rounded-xl bg-brand-navy p-2">
-      {(["all", "slot1", "slot2"] as const).map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(value === "slot1" ? 1 : 2)}
+      {scopeOptions.map((value) => <button key={value} type="button" aria-pressed={scope === value} title={value === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(value === "slot1" ? 1 : 2)}
         onClick={() => { if (scope !== value) change(() => { setScope(value); setShopId(""); }); }}
         className={`max-w-56 truncate rounded-lg px-4 py-2 font-semibold ${scope === value ? "bg-brand-gold text-brand-navy" : "text-white hover:bg-brand-navy-hover"}`}>
         {value === "all" ? t("All / Consolidated", "الكل / موحد") : nameForSlot(value === "slot1" ? 1 : 2)}</button>)}

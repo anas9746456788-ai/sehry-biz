@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertCompanyAccess, enforceSlotNumber, requireFinanceAccess } from "@/lib/auth";
 import { partnerScope } from "@/lib/partners";
 import { prisma } from "@/lib/prisma";
 import { salesDate, salesId } from "@/lib/sales";
@@ -11,8 +11,8 @@ import { assertStaffEntry, bodyObject, parseAdvance, parseLeave, staffEmployeeSe
 export async function GET(request: Request) {
   await connection();
   try {
-    await requireAdmin();
-    const params = new URL(request.url).searchParams, slot = partnerScope(params.get("scope"));
+    const user = await requireFinanceAccess();
+    const params = new URL(request.url).searchParams, slot = enforceSlotNumber(user, partnerScope(params.get("scope")));
     const emp = params.get("employeeId"), shop = params.get("shopId"), from = params.get("from"), to = params.get("to");
     const employeeId = emp ? salesId(emp) : undefined, shopId = shop ? salesId(shop) : undefined;
     const fromDate = from ? salesDate(from) : undefined, toDate = to ? salesDate(to) : undefined;
@@ -94,11 +94,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin(), raw = bodyObject(await readJson(request));
+    const user = await requireFinanceAccess(), raw = bodyObject(await readJson(request));
     if (raw.kind !== "LEAVE" && raw.kind !== "ADVANCE") throw new ApiError(400, "INVALID_INPUT");
     const input = raw.kind === "LEAVE" ? parseLeave(raw) : parseAdvance(raw, false);
     const result = await prisma.$transaction(async (tx) => {
       const employee = await assertStaffEntry(tx, input.empId, input.shopId, BigInt(user.id), false);
+      assertCompanyAccess(user, employee.shop.companyId);
       if ("leaveType" in input) {
         const row = await tx.employeeLeave.create({ data: { ...input, createdBy: BigInt(user.id) } });
         await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "employee_leaves", recordId: row.id, action: "CREATE",

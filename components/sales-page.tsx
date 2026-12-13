@@ -5,7 +5,7 @@ import { useCompanyLabels } from "@/components/company-labels";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
-import { useLanguage, useManagerDashboard } from "@/components/app-shell";
+import { useLanguage, useManagerDashboard, useSessionUser } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
 import { DocumentCard } from "@/components/document-card";
 import { calculateCashVariance, cashDepositStatusLabels, cashVarianceLabels, cashVarianceStatus, expectedCash, isCashAmount, type CashVarianceStatus } from "@/lib/cash-control-calc";
@@ -223,14 +223,16 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
 }
 
 export function SalesPage({ manager }: { manager: boolean }) {
-  const { nameForSlot } = useCompanyLabels();
+  const { nameForSlot, lockedScope, scopeOptions } = useCompanyLabels();
   const { language } = useLanguage(), ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const { selectedShop } = useManagerDashboard();
+  const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
   const [shops, setShops] = useState<Shop[]>([]), [rows, setRows] = useState<SaleRow[]>([]);
   const [companies, setCompanies] = useState<Shop["company"][]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [scope, setScope] = useState("all"), [shopId, setShopId] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const [scopeState, setScope] = useState("all"), [shopId, setShopId] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const scope = lockedScope ?? scopeState;
   const [status, setStatus] = useState(""), [settlement, setSettlement] = useState(""), [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Sale | "new" | null>(manager ? "new" : null);
   const [error, setError] = useState(""), [revision, setRevision] = useState(0), [loading, setLoading] = useState(true);
@@ -306,7 +308,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
         {!manager && <Link className="underline" href={`/sales/${row.id}`}>{t("Open", "فتح")}</Link>}
         {!manager && "company" in row && !row.isLocked && <><button type="button" className="underline" onClick={() => setEditing(row)}>{t("Edit", "تعديل")}</button>
           <button type="button" className="underline" onClick={() => void lock(row)}>{t("Verify & lock", "اعتماد وإقفال")}</button>
-          <button type="button" className="underline" onClick={() => void remove(row)}>{t("Delete", "حذف")}</button></>}
+          {isAdmin && <button type="button" className="underline" onClick={() => void remove(row)}>{t("Delete", "حذف")}</button>}</>}
         {!row.isLocked && <label className="cursor-pointer underline">{t("Upload Z-report", "رفع التقرير")}<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
           const file = event.target.files?.[0]; if (file) void upload(row, file); event.target.value = "";
         }} /></label>}
@@ -326,7 +328,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
     {editing && shops.length > 0 && <SaleForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id}
       shops={shops} manager={manager} initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined}
       onSaved={() => { setError(""); setEditing(manager ? "new" : null); refresh(); }} onCancel={manager ? undefined : () => setEditing(null)} />}
-    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{["all", "slot1", "slot2"].map((item) => <button key={item} type="button" title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)} onClick={() => { setScope(item); setShopId(""); }} className={`max-w-56 truncate rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
+    {!manager && <><div className="mb-4 flex gap-2 rounded bg-brand-navy p-2">{scopeOptions.map((item) => <button key={item} type="button" title={item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)} onClick={() => { setScope(item); setShopId(""); }} className={`max-w-56 truncate rounded px-3 py-2 font-semibold ${scope === item ? "bg-brand-gold text-brand-navy" : "text-white"}`}>{item === "all" ? t("All", "الكل") : nameForSlot(item === "slot1" ? 1 : 2)}</button>)}</div>
       {summary && <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement],
         [t("Channel sales", "مبيعات القنوات"), summary.channels], [t("Delivery commissions", "عمولات التوصيل"), summary.commission],
         [t("Output VAT", "ضريبة المخرجات"), summary.vat], [t("Net receivable", "صافي المستحق"), summary.receivable]]

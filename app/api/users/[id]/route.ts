@@ -4,7 +4,7 @@ import { apiError, ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { hashPassword, parseId, requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
-import { assertAdminStillActive, assertShopsExist, parseUserInput, userSelect } from "@/lib/users";
+import { assertAdminStillActive, assertCompanyExists, assertShopsExist, parseUserInput, userSelect } from "@/lib/users";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -39,18 +39,27 @@ export async function PATCH(request: Request, context: Context) {
     const user = await prisma.$transaction(async (tx) => {
       await assertAdminStillActive(tx, BigInt(actor.id));
       await assertShopsExist(tx, input.shopIds);
+      await assertCompanyExists(tx, input.allowedCompanyId);
       const role = await tx.role.findUnique({ where: { roleCode: input.role }, select: { id: true } });
       if (!role) throw new ApiError(400, "INVALID_ROLE");
       await tx.userShopAssignment.deleteMany({ where: { userId: id } });
-      return tx.user.update({
+      const before = await tx.user.findUnique({ where: { id }, select: { allowedCompanyId: true, role: { select: { roleCode: true } } } });
+      if (!before) throw new ApiError(404, "NOT_FOUND");
+      const updated = await tx.user.update({
         where: { id },
         data: {
-          username: input.username, fullName: input.fullName, passwordHash,
+          username: input.username, fullName: input.fullName, passwordHash, allowedCompanyId: input.allowedCompanyId,
           preferredLang: input.preferredLang, isActive: input.isActive, roleId: role.id,
           shopAssignments: { create: input.shopIds.map((shopId) => ({ shopId })) },
         },
         select: userSelect,
       });
+      if (before.role.roleCode !== input.role || before.allowedCompanyId !== input.allowedCompanyId) {
+        await tx.auditLog.create({ data: { userId: BigInt(actor.id), tableName: "users", recordId: id, action: "USER_ROLE_SCOPE",
+          oldValuesJson: { role: before.role.roleCode, allowedCompanyId: before.allowedCompanyId?.toString() ?? null },
+          newValuesJson: { role: input.role, allowedCompanyId: input.allowedCompanyId?.toString() ?? null } } });
+      }
+      return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return jsonResponse(user);
   } catch (error) {

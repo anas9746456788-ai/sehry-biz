@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertShopAccess, enforceSlotNumber, requireFinanceAccess } from "@/lib/auth";
 import { linkSelect, parsePartner, partnerAudit, partnerScope, partnerSelect } from "@/lib/partners";
 import { prisma } from "@/lib/prisma";
 import { salesDate, salesId } from "@/lib/sales";
@@ -12,9 +12,10 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: Request, { params }: Context) {
   await connection();
   try {
-    await requireAdmin();
-    const id = salesId((await params).id), query = new URL(request.url).searchParams, slot = partnerScope(query.get("scope"));
+    const user = await requireFinanceAccess();
+    const id = salesId((await params).id), query = new URL(request.url).searchParams, slot = enforceSlotNumber(user, partnerScope(query.get("scope")));
     const from = query.get("from"), to = query.get("to"), shop = query.get("shopId"), type = query.get("type");
+    if (shop) await assertShopAccess(user, salesId(shop));
     const fromDate = from ? salesDate(from) : undefined, toDate = to ? salesDate(to) : undefined;
     if (fromDate && toDate && fromDate > toDate) throw new ApiError(400, "INVALID_DATE");
     if (type && !["FIXED_PAYOUT", "VARIABLE_ASSET_RECEIPT"].includes(type)) throw new ApiError(400, "INVALID_TYPE");
@@ -53,7 +54,7 @@ export async function GET(request: Request, { params }: Context) {
 export async function PATCH(request: Request, { params }: Context) {
   try {
     assertSameOrigin(request);
-    const user = await requireAdmin(), id = salesId((await params).id), input = parsePartner(await readJson(request));
+    const user = await requireFinanceAccess(), id = salesId((await params).id), input = parsePartner(await readJson(request));
     const partner = await prisma.$transaction(async (tx) => {
       const old = await tx.partner.findUnique({ where: { id }, select: partnerSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { Prisma } from "@prisma/client";
 import { useLanguage } from "@/components/app-shell";
+import { useCompanyLabels } from "@/components/company-labels";
 import { buttonClass, inputClass, responseError } from "@/components/company-shared";
 import { DocumentCard } from "@/components/document-card";
 import { PrintLayout, PrintSummary } from "@/components/print-layout";
@@ -25,6 +26,7 @@ const statusLabels = { PENDING: ["Pending", "قيد الانتظار"], PARTIAL:
 
 export function SettlementsPage() {
   const { language } = useLanguage(), ar = language === "ar";
+  const { lockedScope } = useCompanyLabels();
   const t = (en: string, arabic: string) => ar ? arabic : en;
   const [data, setData] = useState<Data | null>(null), [revision, setRevision] = useState(0);
   const [filters, setFilters] = useState({ companyId: "", shopId: "", channelId: "", from: "", to: "", status: "" });
@@ -165,10 +167,10 @@ export function SettlementsPage() {
         <button disabled={loading || !data} className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div></div>
     {error && <p role="alert" className="text-status-danger">{(messages[error] ?? [t("Could not complete the request. Please try again.", "تعذر إكمال الطلب. حاول مجددًا."), "تعذر إكمال الطلب. حاول مجددًا."])[ar ? 1 : 0]}</p>}
     <div role="group" aria-label={t("Company", "الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
-      {[{ id: "", label: t("All", "الكل") }, ...companies.map((c) => ({ id: c.id, label: ar ? c.nameAr : c.nameEn }))].map((item) =>
-        <button key={item.id || "all"} type="button" disabled={saving} aria-pressed={filters.companyId === item.id} title={item.label}
+      {[...(lockedScope ? [] : [{ id: "", label: t("All", "الكل") }]), ...companies.map((c) => ({ id: c.id, label: ar ? c.nameAr : c.nameEn }))].map((item) =>
+        <button key={item.id || "all"} type="button" disabled={saving} aria-pressed={filters.companyId === item.id || (!!lockedScope && !filters.companyId)} title={item.label}
           onClick={() => { if (filters.companyId !== item.id) filter({ companyId: item.id, shopId: "", channelId: "" }); }}
-          className={`max-w-56 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${filters.companyId === item.id ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{item.label}</button>)}
+          className={`max-w-56 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${filters.companyId === item.id || (!!lockedScope && !filters.companyId) ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{item.label}</button>)}
     </div>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{kpis.map((item) => <article key={item.label} className="rounded-xl border border-border bg-surface p-4">
       <h2 className="text-sm text-muted">{item.label}</h2><strong className="mt-2 block text-xl tabular-nums">{formatSalesMoney(item.value)} {t("SAR", "ر.س")}</strong></article>)}</div>

@@ -1,5 +1,5 @@
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { requireAdmin } from "@/lib/auth";
+import { assertCompanyAccess, requireFinanceAccess } from "@/lib/auth";
 import { validSaudiIban } from "@/lib/payroll-wps";
 import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
@@ -9,11 +9,11 @@ import { bodyObject } from "@/lib/staff-ledger";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(request);
-    await requireAdmin();
+    const user = await requireFinanceAccess();
     const input = bodyObject(await readJson(request));
     if (input.confirmCurrentBankDetails !== true) throw new ApiError(400, "CONFIRMATION_REQUIRED");
     const id = salesId((await params).id);
-    const run = await prisma.payrollRun.findUnique({ where: { id }, select: { status: true, payMonth: true, payDate: true,
+    const run = await prisma.payrollRun.findUnique({ where: { id }, select: { companyId: true, status: true, payMonth: true, payDate: true,
       company: { select: { nameEn: true, nameAr: true } },
       salarySlips: { where: { paymentMethod: "WPS_BANK" }, orderBy: { id: "asc" }, select: {
         basicSalary: true, housingAllowance: true, transportAllowance: true, otherAllowances: true, overtimePay: true,
@@ -22,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           bank: { select: { nameEn: true, nameAr: true, wpsBankCode: true } } } },
       } } } });
     if (!run) throw new ApiError(404, "NOT_FOUND");
+    assertCompanyAccess(user, run.companyId);
     if (run.status !== "APPROVED") throw new ApiError(409, "PAYROLL_NOT_APPROVED");
     if (!run.salarySlips.length) throw new ApiError(409, "NO_BANK_EMPLOYEES");
     const invalid = run.salarySlips.filter(({ employee }) => !employee.nationalIdNo || !/^\d{10}$/.test(employee.nationalIdNo) ||
