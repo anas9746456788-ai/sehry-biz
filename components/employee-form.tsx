@@ -20,6 +20,7 @@ const initial = {
   phoneCode: "+966", phone: "", passportZipCode: "", nationalIdNo: "", saudiIdExp: "",
   baladiyaExp: "", passportNo: "", passportExp: "", bankId: "", bankIban: "", paymentMethod: "WPS_BANK",
   contractType: "FIXED_TERM", isExternal: false, extEmployerName: "", extEmployerPhone: "", careOfDetails: "", careOfPhone: "",
+  joiningDate: "", isSaudiNational: false, gosiWageOverride: "", gosiExcluded: false, bankShortCode: "",
 };
 type Form = typeof initial;
 type Photos = Partial<Record<DocumentField, File>>;
@@ -145,6 +146,9 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
         bankIban: record.bankIban ?? "", paymentMethod: record.paymentMethod, contractType: record.contractType,
         isExternal: record.isExternal, extEmployerName: record.extEmployerName ?? "", extEmployerPhone: record.extEmployerPhone ?? "",
         careOfDetails: record.careOfDetails ?? "", careOfPhone: record.careOfPhone ?? "",
+        joiningDate: record.joiningDate?.slice(0,10) ?? "", isSaudiNational: record.isSaudiNational ?? false,
+        gosiWageOverride: record.gosiWageOverride ?? "", gosiExcluded: record.gosiExcluded ?? false,
+        bankShortCode: record.bankShortCode ?? "",
         });
       }
     }).catch((cause: unknown) => { if (!controller.signal.aborted) { console.error("Could not load employee form:", cause); setError(cause instanceof Error ? cause.message : "SERVER_ERROR"); } });
@@ -189,12 +193,12 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
       setError(saved ? "UPLOAD_FAILED" : cause instanceof Error ? cause.message : "SERVER_ERROR");
     } finally { setBusy(false); }
   }
-  const field = (key: keyof Omit<Form, "isExternal">, en: string, arabic: string, required = false, type = "text", max?: number) => {
+  const field = (key: keyof Form, en: string, arabic: string, required = false, type = "text", max?: number) => {
     const digits = ["phone", "extEmployerPhone", "careOfPhone", "nationalIdNo", "passportZipCode"].includes(key);
     const exact = key !== "passportZipCode" && digits;
     return (
     <label className="block text-sm font-medium">{t(en, arabic)}
-      <input className={inputClass} type={digits ? "tel" : type} inputMode={digits ? "numeric" : undefined} pattern={digits ? "[0-9]*" : undefined} required={required} maxLength={exact ? 10 : max} value={form[key]}
+      <input className={inputClass} type={digits ? "tel" : type} inputMode={digits ? "numeric" : undefined} pattern={digits ? "[0-9]*" : undefined} required={required} maxLength={exact ? 10 : max} value={typeof form[key] === "string" ? form[key] : ""}
         onPaste={digits ? (event) => pasteDigits(event, exact ? 10 : (max ?? 20), (value) => setForm({ ...form, [key]: value })) : undefined}
         onChange={(event) => setForm({ ...form, [key]: digits ? digitsOnly(event.target.value, exact ? 10 : (max ?? 20)) : event.target.value })} />
     </label>);
@@ -273,6 +277,7 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
         <div className="grid gap-4 sm:grid-cols-2">
           {select("bankId", "Bank", "البنك", options.banks, false)}
           {field("bankIban", "Saudi IBAN", "الآيبان السعودي", false, "text", 34)}
+          {field("bankShortCode", "Bank short code", "رمز البنك المختصر", false, "text", 20)}
         </div>
       </fieldset>
       <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Contract", "العقد")}</legend>
@@ -283,6 +288,10 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
           <label className="text-sm">{t("Contract type", "نوع العقد")}<select className={inputClass} value={form.contractType} onChange={(event) => setForm({ ...form, contractType: event.target.value })}>
             <option value="FIXED_TERM">{t("Fixed term", "محدد المدة")}</option><option value="INDEFINITE">{t("Indefinite", "غير محدد المدة")}</option>
           </select></label>
+          {field("joiningDate", "Joining date", "تاريخ الالتحاق", false, "date")}
+          {field("gosiWageOverride", "GOSI wage override", "تعويض أجر التأمينات", false, "text")}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isSaudiNational} onChange={(e)=>setForm({...form,isSaudiNational:e.target.checked})}/>{t("Saudi national","مواطن سعودي")}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.gosiExcluded} onChange={(e)=>setForm({...form,gosiExcluded:e.target.checked})}/>{t("GOSI excluded","مستثنى من التأمينات")}</label>
         </div>
       </fieldset>
       <fieldset className="rounded-xl border border-border bg-surface p-4">

@@ -7,6 +7,7 @@ import { assertBillSupplier, auditBill, billData, billError, billSelect, manager
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
@@ -33,7 +34,9 @@ export async function PATCH(request: Request, context: Context) {
       await tx.$queryRaw`SELECT id FROM purchase_bills WHERE id = ${id} FOR UPDATE`;
       const old = await tx.purchaseBill.findUnique({ where: { id }, select: billSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      await assertPeriodOpen(tx, old.companyId, old.billDate);
       assertCompanyAccess(user, old.companyId);
+      await assertPeriodOpen(tx, old.companyId, input?.billDate ?? old.billDate);
       await assertSalesShop(tx, old.shopId, BigInt(user.id), manager);
       if (old.isLocked) throw new ApiError(409, "BILL_LOCKED");
       if (await tx.supplierPayment.count({ where: { purchaseBillId: id } })) throw new ApiError(409, "BILL_HAS_PAYMENTS");

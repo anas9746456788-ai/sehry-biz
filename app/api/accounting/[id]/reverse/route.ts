@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { salesDate, salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 import { bodyObject } from "@/lib/staff-ledger";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -21,7 +22,11 @@ export async function POST(request: Request, { params }: Context) {
     const reason = body.reason.trim();
     const date = salesDate(body.date);
     if (date > saudiToday()) throw new ApiError(400, "INVALID_DATE");
-    const result = await prisma.$transaction((tx) => reverseJournal(tx, id, BigInt(user.id), date, reason),
+    const result = await prisma.$transaction(async (tx) => {
+      const entry = await tx.journalEntry.findUniqueOrThrow({ where: { id }, select: { companyId: true } });
+      await assertPeriodOpen(tx, entry.companyId, date);
+      return reverseJournal(tx, id, BigInt(user.id), date, reason);
+    },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return jsonResponse(result, { status: 201 });
   } catch (error) {

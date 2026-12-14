@@ -6,6 +6,8 @@ import { assertBillSupplier, auditBill, billData, billError, billSelect, manager
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesDate, salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
+import { resolveApprovalSubmission } from "@/lib/approvals";
 
 export async function GET(request: Request) {
   await connection();
@@ -51,11 +53,19 @@ export async function POST(request: Request) {
     await assertShopAccess(user, input.shopId);
     const bill = await prisma.$transaction(async (tx) => {
       const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
+      await assertPeriodOpen(tx, shop.companyId, input.billDate);
       if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
       await assertBillSupplier(tx, input);
       const result = await tx.purchaseBill.create({ data: { ...billData(input), companyId: shop.companyId, createdBy: BigInt(user.id) }, select: billSelect });
-      await auditBill(tx, BigInt(user.id), "BILL_CREATED", result);
-      return result;
+      const approval = await resolveApprovalSubmission(tx,{
+        submitterRole:user.role,companyId:shop.companyId,shopId:input.shopId,module:"PURCHASE_BILL",recordId:result.id,amount:result.totalAmount,
+        summaryText:`Purchase bill ${result.billNumber}`,requestedById:BigInt(user.id),
+      });
+      const pending=approval.status!== "APPROVED";
+      const finalResult=pending?await tx.purchaseBill.update({where:{id:result.id},data:{approvalStatus:approval.status},select:billSelect}):result;
+      if(!pending)await auditBill(tx,BigInt(user.id),"BILL_CREATED",finalResult);
+      else await tx.auditLog.create({data:{userId:BigInt(user.id),tableName:"purchase_bills",recordId:result.id,action:"BILL_PENDING",newValuesJson:{approvalStatus:approval.status}}});
+      return finalResult;
     });
     return jsonResponse(manager ? managerBill(bill) : bill, { status: 201 });
   } catch (error) { return billError(error); }

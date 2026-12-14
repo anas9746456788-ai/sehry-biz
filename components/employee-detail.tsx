@@ -85,6 +85,7 @@ export function EmployeeDetail({ id, admin, finance = admin }: { id: string; adm
       { label: t("Email", "البريد الإلكتروني"), value: display(employee.email) },
       { label: t("Phone", "الهاتف"), value: `${employee.phoneCode} ${employee.phone}`, direction: "ltr" },
       { label: t("National ID / Iqama number", "رقم الهوية / الإقامة"), value: display(employee.nationalIdNo), direction: "ltr" },
+      { label: t("Joining date", "تاريخ الالتحاق"), value: date(employee.joiningDate) },
       { label: t("Passport number", "رقم الجواز"), value: display(employee.passportNo), direction: "ltr" },
       { label: t("Approval status", "حالة الموافقة"), value: employeeStatus(employee.approvalStatus, ar) },
       { label: t("Employment status", "الحالة الوظيفية"), value: employeeStatus(employee.employmentStatus, ar) },

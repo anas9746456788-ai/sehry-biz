@@ -6,6 +6,7 @@ import { postSale } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
 import { assertSalesShop, auditCashVariance, auditSale, calculateSale, cashCountData, managerSale, parseSale, replaceChannelBreakdowns, saleBreakdown, saleData, salesError, salesId, salesSelect } from "@/lib/sales";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
@@ -36,7 +37,9 @@ export async function PATCH(request: Request, context: Context) {
       await tx.$queryRaw`SELECT id FROM daily_pos_sales WHERE id = ${id} FOR UPDATE`;
       const old = await tx.dailyPosSale.findUnique({ where: { id }, select: salesSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      await assertPeriodOpen(tx, old.companyId, old.saleDate);
       assertCompanyAccess(user, old.companyId);
+      await assertPeriodOpen(tx, old.companyId, input?.saleDate ?? old.saleDate);
       if (old.isLocked) throw new ApiError(409, "SALE_LOCKED");
       let data;
       let calculated: Awaited<ReturnType<typeof calculateSale>> | undefined;

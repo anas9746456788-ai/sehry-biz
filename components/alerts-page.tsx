@@ -35,6 +35,8 @@ export function AlertsPage() {
   const [data, setData] = useState<Alerts | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [tab, setTab] = useState<"expiry"|"operational">("expiry");
+  const operational = (data as Alerts & { operational?: { id:string; priority:string; titleEn:string; titleAr:string; detailEn:string; detailAr:string; detailUrl:string }[] })?.operational ?? [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +91,19 @@ export function AlertsPage() {
     </tr>)}{!rows.length && <tr><td className="p-3" colSpan={columns.length + 1}>{t("No matching alerts.", "لا توجد تنبيهات مطابقة.")}</td></tr>}</tbody>
   </table>;
   return <section>
+    <nav className="mb-4 flex gap-2" aria-label={t("Alert tabs","تبويبات التنبيهات")}>
+      <button type="button" className={`${buttonClass} ${tab==="expiry"? "border-brand-gold":""}`} aria-pressed={tab==="expiry"} onClick={()=>setTab("expiry")}>{t("Expiry Watchlist","قائمة انتهاء الوثائق")}</button>
+      <button type="button" className={`${buttonClass} ${tab==="operational"? "border-brand-gold":""}`} aria-pressed={tab==="operational"} onClick={()=>setTab("operational")}>{t("Operational & Financial","تشغيلي ومالي")}</button>
+    </nav>
+    {tab==="operational" ? <section>
+      <h1 className="mb-4 text-2xl font-bold">{t("Operational & Financial Alerts","تنبيهات التشغيل والمالية")}</h1>
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+        <table className="w-full text-sm"><thead><tr><th className="p-3 text-start">{t("Priority","الأولوية")}</th><th className="p-3 text-start">{t("Alert","تنبيه")}</th><th className="p-3 text-start">{t("Detail","التفاصيل")}</th><th className="p-3" /></tr></thead>
+        <tbody>{operational.map((alert)=><tr key={alert.id} className="border-t border-border"><td className="p-3">{ar?(alert.priority==="Critical"?"عاجل":alert.priority==="Pending"?"معلق":"يتطلب مراجعة"):alert.priority}</td><td className="p-3">{ar?alert.titleAr:alert.titleEn}</td><td className="p-3">{ar?alert.detailAr:alert.detailEn}</td><td className="p-3 print:hidden"><Link className="underline" href={alert.detailUrl}>{t("Open","فتح")}</Link></td></tr>)}
+        {!operational.length&&<tr><td colSpan={4} className="p-6 text-center text-muted">{t("No operational alerts.","لا توجد تنبيهات تشغيلية.")}</td></tr>}</tbody></table>
+      </div>
+      <div className="print-only"><PrintLayout title={t("Operational Alerts Summary","ملخص التنبيهات التشغيلية")} signatures><table><thead><tr><th>{t("Priority","الأولوية")}</th><th>{t("Alert","التنبيه")}</th><th>{t("Detail","التفاصيل")}</th></tr></thead><tbody>{operational.map((alert)=><tr key={alert.id}><td>{ar?(alert.priority==="Critical"?"عاجل":alert.priority==="Pending"?"معلق":"يتطلب مراجعة"):alert.priority}</td><td>{ar?alert.titleAr:alert.titleEn}</td><td>{ar?alert.detailAr:alert.detailEn}</td></tr>)}</tbody></table></PrintLayout></div>
+    </section> : <>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">{t("Expiry alerts", "تنبيهات انتهاء الوثائق")}</h1>
       <div className="flex gap-2"><button type="button" className={buttonClass} onClick={print} disabled={!data || loading}>{t("Print A4", "طباعة A4")}</button>
@@ -122,5 +137,6 @@ export function AlertsPage() {
     {data && !loading && <><div className="overflow-x-auto rounded-xl border border-border bg-surface">{table}</div>
       <div className="print-only"><PrintLayout title={`${t("Expiry alerts", "تنبيهات انتهاء الوثائق")} — ${scopeName}`} company={company} consolidated={scope === "all"}>
         <div data-print-summary className="mb-4 flex flex-wrap gap-4">{expirySeverities.map((level) => <span key={level}>{expiryLabels[level][language]}: {data.summary[level]}</span>)}</div>{table}</PrintLayout></div></>}
+    </>}
   </section>;
 }

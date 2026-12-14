@@ -12,6 +12,7 @@ const ADMIN_ONLY_PATHS = [
 const FINANCE_PATHS = [
   "/accounting", "/alerts", "/bills", "/expenses", "/payroll", "/partners", "/reports", "/sales",
   "/staff-ledger", "/suppliers", "/settlements", "/cash-control", "/receivables-payables",
+  "/approvals",
 ];
 
 function matches(paths: string[], pathname: string): boolean {

@@ -6,6 +6,8 @@ import { auditExpense, expenseData, expenseSelect, managerExpense, nextExpenseCo
 import { prisma } from "@/lib/prisma";
 import { salesDate, salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
+import { resolveApprovalSubmission } from "@/lib/approvals";
 
 export async function GET(request: Request) {
   await connection();
@@ -50,9 +52,18 @@ export async function POST(request: Request) {
     assertCompanyAccess(user, input.companyId);
     await assertShopAccess(user, input.shopId);
     const result = await prisma.$transaction(async (tx) => {
+      await assertPeriodOpen(tx, input.companyId!, input.expenseDate);
       const code = await nextExpenseCode(tx), data = await expenseData(tx, input, BigInt(user.id), manager);
       const row = await tx.companyExpense.create({ data: { ...data, expenseCode: code, createdBy: BigInt(user.id) }, select: expenseSelect });
-      await auditExpense(tx, BigInt(user.id), "EXPENSE_CREATED", row); return row;
+      const approval = await resolveApprovalSubmission(tx,{
+        submitterRole:user.role,companyId:row.companyId,shopId:row.shopId,module:"EXPENSE",recordId:row.id,amount:row.totalAmount,
+        summaryText:`Expense ${row.expenseCode}`,requestedById:BigInt(user.id),
+      });
+      const pending = approval.status !== "APPROVED";
+      const finalRow = pending ? await tx.companyExpense.update({where:{id:row.id},data:{approvalStatus:approval.status},select:expenseSelect}) : row;
+      if (!pending) await auditExpense(tx, BigInt(user.id), "EXPENSE_CREATED", finalRow);
+      else await tx.auditLog.create({data:{userId:BigInt(user.id),tableName:"company_expenses",recordId:row.id,action:"EXPENSE_PENDING",newValuesJson:{approvalStatus:approval.status}}});
+      return finalRow;
     });
     return jsonResponse(manager ? managerExpense(result) : result, { status: 201 });
   } catch (error) { return apiError(error); }

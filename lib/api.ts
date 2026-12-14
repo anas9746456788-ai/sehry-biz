@@ -32,7 +32,16 @@ export async function readJson(request: Request): Promise<unknown> {
 
 export function apiError(error: unknown): Response {
   if (error instanceof AuthError) return Response.json({ error: error.message }, { status: error.status });
-  if (error instanceof ApiError) return Response.json({ error: error.code }, { status: error.status });
+  if (error instanceof ApiError) {
+    const bilingual: Record<string,{en:string;ar:string}> = {
+      PERIOD_LOCKED:{en:"This fiscal period is locked. The transaction cannot be saved.",ar:"هذه الفترة المالية مقفلة. لا يمكن حفظ العملية."},
+      PERIOD_NOT_READY:{en:"Complete the period readiness checklist before locking.",ar:"أكمل قائمة جاهزية الفترة قبل القفل."},
+      RECON_NOT_ZERO:{en:"The reconciliation difference must be zero before finalizing.",ar:"يجب أن يكون فرق التسوية صفراً قبل الاعتماد."},
+      REOPEN_REASON_REQUIRED:{en:"A reopen reason is required.",ar:"سبب إعادة الفتح مطلوب."},
+    };
+    const message=bilingual[error.code];
+    return Response.json({ error:error.code, ...(message?{messageEn:message.en,messageAr:message.ar}: {}) }, {status:error.status});
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") return Response.json({ error: "DUPLICATE_USERNAME" }, { status: 409 });
     if (error.code === "P2025") return Response.json({ error: "NOT_FOUND" }, { status: 404 });

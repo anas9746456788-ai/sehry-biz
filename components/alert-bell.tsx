@@ -42,7 +42,10 @@ export function useAdminAlerts(enabled: boolean, pathname: string) {
 
 export function AlertBell({ data, error, ar }: { data: Alerts | null; error: boolean; ar: boolean }) {
   const [open, setOpen] = useState(false);
-  const count = data ? data.summary.EXPIRED + data.summary.URGENT + data.summary.UPCOMING : 0;
+  const count = data ? data.summary.EXPIRED + data.summary.URGENT + data.summary.UPCOMING +
+    ("operationalSummary" in data ? ((data.operationalSummary as {critical:number;attention:number;pending:number}).critical +
+      (data.operationalSummary as {critical:number;attention:number;pending:number}).attention +
+      (data.operationalSummary as {critical:number;attention:number;pending:number}).pending) : 0) : 0;
   return <div className="relative">
     <button type="button" aria-label={ar ? "تنبيهات انتهاء الوثائق" : "Expiry notifications"}
       aria-expanded={open} aria-controls="expiry-notifications" onClick={() => setOpen(!open)}

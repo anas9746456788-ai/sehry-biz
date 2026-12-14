@@ -46,6 +46,8 @@ type PayrollSlipPosting = {
   statutoryDeductionArt91: Prisma.Decimal;
   otherDeductions: Prisma.Decimal;
   netSalary: Prisma.Decimal;
+  gosiEmployeeShare?: Prisma.Decimal;
+  gosiEmployerShare?: Prisma.Decimal;
 };
 
 export function creditInvoiceJournalLines(input: {
@@ -157,16 +159,20 @@ export function expenseJournalLines(expense: ExpensePosting): JournalLineDraft[]
 }
 
 export function payrollJournalLines(slips: PayrollSlipPosting[]): JournalLineDraft[] {
-  return slips.flatMap((slip) => {
-    const expenseReduction = slip.unpaidLeaveDeduction.plus(slip.statutoryDeductionArt91).plus(slip.otherDeductions);
-    return [
-      line("6010", slip.grossSalary, 0, "Gross payroll", slip.shopId),
-      line("2030", 0, slip.netSalary, "Net salaries payable", slip.shopId),
-      line("2040", 0, slip.gosiDeduction, "GOSI payable", slip.shopId),
-      line("1040", 0, slip.advanceDeduction, "Salary advance recovery", slip.shopId),
-      line("6010", 0, expenseReduction, "Payroll deductions", slip.shopId),
-    ];
-  });
+  const grossSalary = slips.reduce((sum, slip) => sum.plus(slip.grossSalary), new Prisma.Decimal(0));
+  const employeeGosi = slips.reduce((sum, slip) => sum.plus(slip.gosiEmployeeShare ?? slip.gosiDeduction), new Prisma.Decimal(0));
+  const employerGosi = slips.reduce((sum, slip) => sum.plus(slip.gosiEmployerShare ?? 0), new Prisma.Decimal(0));
+  const netSalary = slips.reduce((sum, slip) => sum.plus(slip.netSalary), new Prisma.Decimal(0));
+  const advanceDeductions = slips.reduce((sum, slip) => sum.plus(slip.advanceDeduction), new Prisma.Decimal(0));
+  const deductionCredits = slips.reduce((sum, slip) => sum.plus(slip.unpaidLeaveDeduction).plus(slip.statutoryDeductionArt91).plus(slip.otherDeductions), new Prisma.Decimal(0));
+  return [
+    line("6010", grossSalary, 0, "Salaries and allowances expense"),
+    line("6081", employerGosi, 0, "GOSI employer contribution expense"),
+    line("2030", 0, netSalary, "Net salaries payable"),
+    line("2040", 0, employeeGosi.plus(employerGosi), "GOSI payable"),
+    ...(advanceDeductions.isZero() ? [] : [line("1040", 0, advanceDeductions, "Salary advance recovery")]),
+    ...(deductionCredits.isZero() ? [] : [line("6010", 0, deductionCredits, "Other payroll deductions")]),
+  ].filter((entry) => !entry.debit.isZero() || !entry.credit.isZero());
 }
 
 export function assertBalancedJournal(lines: JournalLineDraft[]): { debit: Prisma.Decimal; credit: Prisma.Decimal } {

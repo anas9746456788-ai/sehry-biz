@@ -7,6 +7,7 @@ import { serializeForJson } from "@/lib/serialize";
 export const expenseSelect = {
   id: true, expenseCode: true, companyId: true, shopId: true, categoryId: true, empId: true, vehicleId: true, expenseDate: true,
   refNo: true, receiptUrl: true, amountExclVat: true, vatAmount: true, totalAmount: true,
+  approvalStatus: true,
   paymentMethod: true, paidBy: true, remarks: true, isLocked: true, createdAt: true,
   company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } },
   shop: { select: { shopCode: true, nameEn: true, nameAr: true } },
@@ -16,7 +17,7 @@ export type ExpenseRecord = Prisma.CompanyExpenseGetPayload<{ select: typeof exp
 export function managerExpense(row: ExpenseRecord) {
   return { id: row.id, expenseCode: row.expenseCode, shopId: row.shopId, categoryId: row.categoryId, expenseDate: row.expenseDate,
     refNo: row.refNo, receiptUrl: row.receiptUrl, amountExclVat: row.amountExclVat, vatAmount: row.vatAmount, totalAmount: row.totalAmount,
-    paymentMethod: row.paymentMethod, paidBy: row.paidBy, remarks: row.remarks, isLocked: row.isLocked, shop: row.shop, category: row.category };
+    paymentMethod: row.paymentMethod, paidBy: row.paidBy, remarks: row.remarks, isLocked: row.isLocked, approvalStatus: row.approvalStatus, shop: row.shop, category: row.category };
 }
 export function parseExpense(body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");

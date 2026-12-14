@@ -48,6 +48,7 @@ const navigation = [
   { href: "/staff-ledger", en: "Leave & Advances", ar: "الإجازات والسلف", icon: "M4 4h16v16H4z M4 8h16 M8 2v4 M16 2v4 M8 12h3 M8 16h8" },
   { href: "/payroll", en: "Payroll", ar: "الرواتب", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4" },
   { href: "/accounting", en: "Accounting", ar: "المحاسبة", icon: "M5 3h14v18H5z M8 7h8 M8 11h2 M14 11h2 M8 15h2 M14 15h2 M8 18h8" },
+  { href: "/approvals", en: "Approvals", ar: "الموافقات", icon: "M9 12l2 2 4-5 M5 3h14v18H5z" },
   { href: "/reports", en: "Financial Reports", ar: "التقارير المالية", icon: "M4 19V5m0 14h16 M8 16v-5m4 5V8m4 8V4" },
   { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },
   { href: "/settings/lookups", en: "Settings", ar: "الإعدادات", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },

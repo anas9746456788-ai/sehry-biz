@@ -5,6 +5,7 @@ import { postCreditInvoice } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { Prisma } from "@prisma/client";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -18,6 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const source = await tx.creditInvoice.findUnique({ where: { id }, include: { customer: { include: { invoices: true } } } });
       if (!source) throw new ApiError(404, "NOT_FOUND");
       assertCompanyAccess(user, source.companyId);
+      await assertPeriodOpen(tx, source.companyId, source.invoiceDate);
       if (source.status !== "DRAFT") throw new ApiError(409, "INVOICE_NOT_DRAFT");
       const open = source.customer.openingBalance.plus(source.customer.invoices
         .filter((item) => item.id !== source.id && ["POSTED","PARTIAL"].includes(item.status))

@@ -32,7 +32,13 @@ export async function GET(_request: Request, context: Context) {
     const grossSalary = adminEmployee
       ? adminEmployee.basicSalary.plus(adminEmployee.housingAllowance).plus(adminEmployee.transportAllowance).plus(adminEmployee.otherAllowances).toFixed(2)
       : undefined;
-    return jsonResponse({ ...employee, ...names, ...(grossSalary === undefined ? {} : { grossSalary }) }, { headers: { "Cache-Control": "no-store" } });
+    const safeEmployee = user.role === "SHOP_MANAGER" ? {
+      id: employee.id, empCode: employee.empCode, shopId: employee.shopId, nameEn: employee.nameEn, nameAr: employee.nameAr,
+      shop: employee.shop, nationality: employee.nationality, jobPosition: employee.jobPosition, department: employee.department,
+      approvalStatus: employee.approvalStatus, employmentStatus: employee.employmentStatus,
+      ...names,
+    } : { ...employee, ...names, ...(grossSalary === undefined ? {} : { grossSalary }) };
+    return jsonResponse(safeEmployee, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return employeeError(error); }
 }
 

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { parseSettlement, parseSettlementFilters, recordSettlement, reversedChannelSaleIds, settlementQueueSelect, settlementSelect, settlementSummary } from "@/lib/settlements";
 import { readUploadForm, removeImage, saveImage } from "@/lib/storage";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function GET(request: Request) {
   await connection();
@@ -53,7 +54,10 @@ export async function POST(request: Request) {
     enforceCompanyId(user, input.companyId);
     if (file) url = await saveImage(file, "settlements", 250 * 1024);
     const slip = url;
-    const row = await prisma.$transaction((tx) => recordSettlement(tx, input, BigInt(user.id), slip), { timeout: 20000 });
+    const row = await prisma.$transaction(async (tx) => {
+      await assertPeriodOpen(tx, input.companyId, input.settlementDate);
+      return recordSettlement(tx, input, BigInt(user.id), slip);
+    }, { timeout: 20000 });
     url = null;
     return jsonResponse(row, { status: 201 });
   } catch (error) {

@@ -7,6 +7,7 @@ import { auditExpense, expenseData, expenseSelect, managerExpense, parseExpense 
 import { prisma } from "@/lib/prisma";
 import { assertSalesShop, salesId } from "@/lib/sales";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
@@ -38,7 +39,9 @@ export async function PATCH(request: Request, context: Context) {
       await tx.$queryRaw`SELECT id FROM company_expenses WHERE id = ${id} FOR UPDATE`;
       const old = await tx.companyExpense.findUnique({ where: { id }, select: expenseSelect });
       if (!old) throw new ApiError(404, "NOT_FOUND");
+      await assertPeriodOpen(tx, old.companyId, old.expenseDate);
       assertCompanyAccess(user, old.companyId);
+      await assertPeriodOpen(tx, old.companyId, input?.expenseDate ?? old.expenseDate);
       if (manager) { if (!old.shopId) throw new ApiError(403, "ACCESS_DENIED"); await assertSalesShop(tx, old.shopId, BigInt(user.id), true); }
       if (old.isLocked) throw new ApiError(409, "EXPENSE_LOCKED");
       const data = input ? await expenseData(tx, input, BigInt(user.id), manager, old) : { isLocked: true };

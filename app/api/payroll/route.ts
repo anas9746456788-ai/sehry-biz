@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { salesDate } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 import { bodyObject } from "@/lib/staff-ledger";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function GET() {
   await connection();
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     const payDate = salesDate(raw.payDate);
     if (payDate < input.start) throw new ApiError(400, "INVALID_DATE");
     const result = await prisma.$transaction(async (tx) => {
+      await assertPeriodOpen(tx, input.companyId, payDate);
       const employeeIds = input.entries.map((entry) => entry.employeeId);
       await tx.$queryRaw`SELECT id FROM employees WHERE id IN (${Prisma.join(employeeIds)}) ORDER BY id FOR UPDATE`;
       const existing = await tx.salarySlip.findFirst({ where: { empId: { in: employeeIds }, payrollRun: { payMonth: input.start } }, select: { id: true } });
@@ -49,6 +51,9 @@ export async function POST(request: Request) {
       await tx.salarySlip.createMany({ data: preview.rows.map((row, index) => {
         const words = payrollAmountInWords(row.netSalary.toFixed(2));
         return {
+        gosiWageBase: (preview.rows[index] as typeof preview.rows[number] & {gosiWageBase?: Prisma.Decimal}).gosiWageBase ?? new Prisma.Decimal(0),
+        gosiEmployeeShare: (preview.rows[index] as typeof preview.rows[number] & {gosiEmployeeShare?: Prisma.Decimal}).gosiEmployeeShare ?? new Prisma.Decimal(0),
+        gosiEmployerShare: (preview.rows[index] as typeof preview.rows[number] & {gosiEmployerShare?: Prisma.Decimal}).gosiEmployerShare ?? new Prisma.Decimal(0),
         slipNo: `SLIP-${run.id}-${index + 1}`, payrollRunId: run.id, companyId: input.companyId, empId: row.employee.id,
         shopId: row.employee.shopId, basicSalary: row.basicSalary, housingAllowance: row.housingAllowance,
         transportAllowance: row.transportAllowance, otherAllowances: row.otherAllowances, overtimePay: row.overtimePay,

@@ -6,6 +6,7 @@ import { parseOptionalMoney, validateCreditLimit } from "@/lib/ap-ar";
 import { postCreditInvoice } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function GET(request: Request) {
   await connection();
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
     if (override && user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "CREDIT_OVERRIDE_ADMIN");
     const result = await prisma.$transaction(async (tx) => {
       const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, companyId: true, status: true } });
+      await assertPeriodOpen(tx, companyId, invoiceDate);
       if (!shop || shop.companyId !== companyId || shop.status !== "ACTIVE") throw new ApiError(400, "INVALID_SHOP");
       const customer = await tx.creditCustomer.findUnique({ where: { id: customerId }, select: {
         id: true, companyId: true, creditLimit: true, isActive: true, openingBalance: true,

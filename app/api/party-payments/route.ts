@@ -6,6 +6,8 @@ import { billStatus, parseMoney, validateAllocation } from "@/lib/ap-ar";
 import { postPartyPayment } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
+import { resolveApprovalSubmission } from "@/lib/approvals";
 
 export async function GET(request: Request) {
   await connection();
@@ -52,6 +54,7 @@ export async function POST(request: Request) {
     if (!allocationSum.equals(amount)) throw new ApiError(400, "ALLOCATION_MISMATCH");
 
     const result = await prisma.$transaction(async (tx) => {
+      await assertPeriodOpen(tx, companyId, date);
       if (shopId) {
         const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { companyId: true, status: true } });
         if (!shop || shop.companyId !== companyId || shop.status !== "ACTIVE") throw new ApiError(400, "INVALID_SHOP");
@@ -77,6 +80,19 @@ export async function POST(request: Request) {
         notes: typeof body.notes === "string" ? body.notes.trim() || null : null,
         recordedById: BigInt(user.id),
       } });
+      const approval=await resolveApprovalSubmission(tx,{
+        submitterRole:user.role,companyId,shopId,module:"PARTY_PAYMENT",recordId:payment.id,amount,
+        summaryText:JSON.stringify({description:`Party payment ${payment.id}`,allocations:allocations.map((item)=>({
+          billId:typeof item.billId==="string"?item.billId:undefined,
+          creditInvoiceId:typeof item.creditInvoiceId==="string"?item.creditInvoiceId:undefined,
+          allocatedAmount:String(item.allocatedAmount),
+        }))}),requestedById:BigInt(user.id),
+      });
+      if(approval.status!== "APPROVED"){
+        await tx.partyPayment.update({where:{id:payment.id},data:{approvalStatus:approval.status}});
+        await tx.auditLog.create({data:{userId:BigInt(user.id),tableName:"party_payments",recordId:payment.id,action:"PAYMENT_PENDING",newValuesJson:{approvalStatus:approval.status}}});
+        return payment;
+      }
 
       for (const item of allocations) {
         const allocatedAmount = parseMoney(item.allocatedAmount);

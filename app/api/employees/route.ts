@@ -27,7 +27,13 @@ export async function GET(request: Request) {
       ...(approval ? { approvalStatus: approval } : {}), ...(status ? { employmentStatus: status } : {}),
       ...(search ? { OR: ["empCode", "nameEn", "nameAr", "nationalIdNo", "phone"].map((key) => ({ [key]: { contains: search, mode: "insensitive" } })) } : {}),
     };
-    return jsonResponse(await prisma.employee.findMany({ where, select: employeeSelect, orderBy: { id: "desc" } }), { headers: { "Cache-Control": "no-store" } });
+    const rows = await prisma.employee.findMany({ where, select: employeeSelect, orderBy: { id: "desc" } });
+    const projected = user.role === "SHOP_MANAGER" ? rows.map((row) => ({
+      id: row.id, empCode: row.empCode, shopId: row.shopId, nameEn: row.nameEn, nameAr: row.nameAr,
+      approvalStatus: row.approvalStatus, employmentStatus: row.employmentStatus, createdAt: row.createdAt,
+      shop: row.shop,
+    })) : rows;
+    return jsonResponse(projected, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return employeeError(error); }
 }
 

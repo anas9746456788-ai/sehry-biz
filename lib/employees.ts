@@ -13,6 +13,7 @@ export const employeeSelect = {
   passportExp: true, bankId: true, bankIban: true, paymentMethod: true, contractType: true,
   isExternal: true, extEmployerName: true, extEmployerPhone: true, careOfDetails: true, careOfPhone: true,
   approvalStatus: true, employmentStatus: true, createdAt: true,
+  joiningDate: true, isSaudiNational: true, gosiWageOverride: true, gosiExcluded: true, bankShortCode: true,
   shop: { select: { shopCode: true, nameEn: true, nameAr: true, company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } } } },
 } satisfies Prisma.EmployeeSelect;
 
@@ -83,6 +84,17 @@ export function parseEmployeeInput(body: unknown) {
   if (!isSaudiMobile(phone) || (extEmployerPhone && !isSaudiMobile(extEmployerPhone)) ||
       (careOfPhone && !isSaudiMobile(careOfPhone))) throw new ApiError(400, "INVALID_PHONE");
   if (nationalIdNo && !isSaudiMobile(nationalIdNo)) throw new ApiError(400, "INVALID_IQAMA");
+  const isSaudiNational = typeof data.isSaudiNational === "boolean" ? data.isSaudiNational : false;
+  const gosiExcluded = typeof data.gosiExcluded === "boolean" ? data.gosiExcluded : false;
+  let gosiWageOverride: Prisma.Decimal | null = null;
+  if (data.gosiWageOverride !== undefined && data.gosiWageOverride !== null && data.gosiWageOverride !== "") {
+    if (typeof data.gosiWageOverride !== "string" && typeof data.gosiWageOverride !== "number") throw new ApiError(400, "INVALID_GOSI_WAGE");
+    try { gosiWageOverride = new Prisma.Decimal(data.gosiWageOverride); }
+    catch { throw new ApiError(400, "INVALID_GOSI_WAGE"); }
+    if (gosiWageOverride.isNegative()) throw new ApiError(400, "INVALID_GOSI_WAGE");
+  }
+  const bankShortCode = typeof data.bankShortCode === "string" && data.bankShortCode.trim()
+    ? data.bankShortCode.trim().toUpperCase().slice(0,20) : null;
   const emergencyPhone = parsePassportAddress(passportAddress).emergencyPhone;
   if (!isOptionalDigits(emergencyPhone || null, 15) || !isOptionalDigits(passportZipCode, 20)) throw new ApiError(400, "INVALID_DIGITS");
   return {
@@ -97,6 +109,7 @@ export function parseEmployeeInput(body: unknown) {
     extEmployerName: data.isExternal ? text("extEmployerName", 200, true) : null,
     extEmployerPhone,
     careOfDetails: data.isExternal ? text("careOfDetails", 250) : null, careOfPhone,
+    joiningDate: date("joiningDate"), isSaudiNational, gosiWageOverride, gosiExcluded, bankShortCode,
   };
 }
 

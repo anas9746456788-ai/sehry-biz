@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
 import { assertBalancedJournal, billJournalLines, creditInvoiceJournalLines, expenseJournalLines, incomingArPaymentJournalLines, outgoingApPaymentJournalLines, payrollJournalLines, saleJournalLines } from "@/lib/gl-calculation";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type AccountLine = {
   accountCode: string;
@@ -42,6 +43,7 @@ async function nextVoucherNo(tx: Prisma.TransactionClient, entryDate: Date, reve
 }
 
 export async function postJournal(tx: Prisma.TransactionClient, input: PostJournalInput) {
+  await assertPeriodOpen(tx, input.companyId, input.entryDate);
   const totals = assertBalancedJournal(input.lines);
   const activeLines = input.lines.filter((item) => !item.debit.isZero() || !item.credit.isZero());
   const voucherNo = await nextVoucherNo(tx, input.entryDate, input.isReversal ?? false);
@@ -129,6 +131,7 @@ export async function postPayroll(tx: Prisma.TransactionClient, payrollRunId: bi
     id: true, companyId: true, payDate: true, status: true, salarySlips: { select: {
       shopId: true, grossSalary: true, gosiDeduction: true, unpaidLeaveDeduction: true, advanceDeduction: true,
       statutoryDeductionArt91: true, otherDeductions: true, netSalary: true,
+      gosiEmployeeShare: true, gosiEmployerShare: true,
     } },
   } });
   if (!run) throw new ApiError(404, "NOT_FOUND");

@@ -9,6 +9,7 @@ export const billSelect = {
   id: true, shopId: true, companyId: true, supplierId: true, qrRawTlv: true, billPhotoUrl: true,
   billNumber: true, billDate: true, dueDate: true, amountExclTax: true, taxAmount: true, totalAmount: true,
   paymentMethod: true, paymentStatus: true, paidAmount: true, balanceDue: true, isLocked: true, createdAt: true,
+  approvalStatus: true,
   shop: { select: { shopCode: true, nameEn: true, nameAr: true } },
   supplier: { select: { nameEn: true, nameAr: true, vatTrn: true } },
   company: { select: { companySlot: true, nameEn: true, nameAr: true, vatTrn: true, crNumber: true, logoUrl: true } },
@@ -17,7 +18,7 @@ export type BillRecord = Prisma.PurchaseBillGetPayload<{ select: typeof billSele
 export function managerBill(bill: BillRecord) {
   return { id: bill.id, shopId: bill.shopId, supplierId: bill.supplierId, billNumber: bill.billNumber,
     billDate: bill.billDate, amountExclTax: bill.amountExclTax, taxAmount: bill.taxAmount, totalAmount: bill.totalAmount,
-    paymentMethod: bill.paymentMethod, paymentStatus: bill.paymentStatus, isLocked: bill.isLocked,
+    paymentMethod: bill.paymentMethod, paymentStatus: bill.paymentStatus, isLocked: bill.isLocked, approvalStatus: bill.approvalStatus,
     billPhotoUrl: bill.billPhotoUrl, shop: bill.shop, supplier: bill.supplier };
 }
 export function parseBill(body: unknown) {

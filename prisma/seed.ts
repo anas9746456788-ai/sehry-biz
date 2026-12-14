@@ -73,6 +73,8 @@ async function main() {
     { accountCode: '6050', nameEn: 'Vehicle Fuel & Maintenance', nameAr: 'وقود وصيانة المركبات', accountType: 'EXPENSE', isSystemAccount: false },
     { accountCode: '6060', nameEn: 'Settlement Fee Adjustment', nameAr: 'تسويات رسوم التحصيل', accountType: 'EXPENSE', isSystemAccount: true },
     { accountCode: '6070', nameEn: 'Cash Short & Over', nameAr: 'عجز وزيادة النقدية', accountType: 'EXPENSE', isSystemAccount: true },
+    { accountCode: '6080', nameEn: 'Bank Charges Expense', nameAr: 'مصروف رسوم البنك', accountType: 'EXPENSE', isSystemAccount: true },
+    { accountCode: '6081', nameEn: 'GOSI Employer Contribution Expense', nameAr: 'مصروف اشتراك صاحب العمل في التأمينات الاجتماعية', accountType: 'EXPENSE', isSystemAccount: true },
   ];
 
   for (const acc of accounts) {
@@ -204,8 +206,56 @@ async function main() {
     });
   }
 
+  const adminUser = await prisma.user.findFirst({
+    where: { role: { roleCode: 'FULL_ACCESS_ADMIN' } },
+    select: { id: true },
+  });
+  const companies = await prisma.company.findMany({ select: { id: true } });
+  for (const company of companies) {
+    await prisma.companyPayrollConfig.upsert({
+      where: { companyId: company.id },
+      update: {},
+      create: {
+        companyId: company.id,
+        saudiEmployeeGosiRate: '9.75',
+        saudiEmployerGosiRate: '11.75',
+        nonSaudiEmployerGosiRate: '2.00',
+        gosiWageCap: '45000.00',
+        defaultWpsBankFormat: 'MUDAD_STANDARD',
+      },
+    });
+    if (adminUser) {
+      await prisma.operationalAlertRule.upsert({
+        where: { companyId: company.id },
+        update: {},
+        create: {
+          companyId: company.id,
+          cashVarianceThreshold: '50.00',
+          codPendingMaxHours: 24,
+          depositVerifyMaxHours: 48,
+          missingSalesAlertEnabled: true,
+          overdueBillAlertDays: 0,
+          updatedById: adminUser.id,
+        },
+      });
+    }
+    for (const moduleCode of ['EXPENSE', 'PURCHASE_BILL', 'PARTY_PAYMENT'] as const) {
+      await prisma.approvalWorkflowRule.upsert({
+        where: { companyId_module: { companyId: company.id, module: moduleCode } },
+        update: {},
+        create: {
+          companyId: company.id,
+          module: moduleCode,
+          minAmountThreshold: '0',
+          requireAccountantStep: true,
+          requireAdminStep: true,
+          isActive: true,
+        },
+      });
+    }
+  }
+
   if (process.env.NODE_ENV !== 'production') {
-    const companies = await prisma.company.findMany({ select: { id: true } });
     for (const company of companies) await seedDefaultSalesChannels(prisma, company.id);
   }
 }

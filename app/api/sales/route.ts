@@ -4,6 +4,7 @@ import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { assertShopAccess, companyScopeWhere, enforceSlotScope, getAuthorizedShopIds, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 import { assertSalesShop, auditCashVariance, auditSale, calculateSale, cashCountData, managerSale, parseSale, replaceChannelBreakdowns, saleData, salesDate, salesError, salesId, salesSelect } from "@/lib/sales";
 
 export async function GET(request: Request) {
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
     await assertShopAccess(user, input.shopId);
     const sale = await prisma.$transaction(async (tx) => {
       const shop = await assertSalesShop(tx, input.shopId, BigInt(user.id), manager);
+      await assertPeriodOpen(tx, shop.companyId, input.saleDate);
       if (shop.status !== "ACTIVE") throw new ApiError(400, "INACTIVE_SHOP");
       const calculated = await calculateSale(tx, shop.companyId, input);
       const cashCount = await cashCountData(tx, input);

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { salesId } from "@/lib/sales";
 import { jsonResponse } from "@/lib/serialize";
 import { bodyObject } from "@/lib/staff-ledger";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -23,6 +24,7 @@ export async function POST(request: Request, { params }: Context) {
       await tx.$queryRaw`SELECT id FROM payroll_runs WHERE id = ${id} FOR UPDATE`;
       const run = await tx.payrollRun.findUnique({ where: { id }, include: { salarySlips: { orderBy: { id: "asc" } } } });
       if (!run) throw new ApiError(404, "NOT_FOUND");
+      await assertPeriodOpen(tx, run.companyId, run.payDate);
       if (run.status !== "DRAFT") throw new ApiError(409, "PAYROLL_LOCKED");
       if (!run.salarySlips.length) throw new ApiError(409, "INVALID_PAYROLL");
       if (run.payDate > saudiToday() && run.salarySlips.some((slip) => slip.advanceDeduction.gt(0))) {
@@ -61,7 +63,7 @@ export async function POST(request: Request, { params }: Context) {
       }
       const amountFields = ["basicSalary", "housingAllowance", "transportAllowance", "otherAllowances", "overtimePay", "grossSalary",
         "gosiDeduction", "unpaidLeaveDeduction", "advanceDeduction", "statutoryDeductionArt91", "otherDeductions",
-        "totalDeductions", "netSalary"] as const;
+        "totalDeductions", "netSalary", "gosiWageBase", "gosiEmployeeShare", "gosiEmployerShare"] as const;
       for (let index = 0; index < run.salarySlips.length; index += 1) {
         const slip = run.salarySlips[index], row = preview.rows[index];
         if (amountFields.some((field) => !slip[field].equals(row[field])) || slip.empId !== row.employee.id ||

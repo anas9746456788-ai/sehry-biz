@@ -25,7 +25,7 @@ type Slip = { id: string; slipNo: string; grossSalary: string; totalDeductions: 
   remainingAdvanceSnapshot: string; paymentMethod: string;
   amountInWordsEn: string | null; amountInWordsAr: string | null;
   employee: { empCode: string; nameEn: string; nameAr: string } };
-type Detail = { id: string; payMonth: string; payDate: string; status: string; company: { nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null }; salarySlips: Slip[] };
+type Detail = { id: string; companyId: string; payMonth: string; payDate: string; status: string; company: { nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null }; salarySlips: Slip[] };
 type Options = { companies: Company[]; employees: Employee[] };
 type WpsData = { payMonth: string; payDate: string; company: { nameEn: string; nameAr: string }; salarySlips: {
   basicSalary: string; housingAllowance: string; transportAllowance: string; otherAllowances: string; overtimePay: string;
@@ -63,6 +63,8 @@ export function PayrollPage() {
   const [printSelection, setPrintSelection] = useState<string>("list");
   const [pdfRendering, setPdfRendering] = useState(false), [pdfProgress, setPdfProgress] = useState("");
   const [bankIssues, setBankIssues] = useState<string[]>([]);
+  const [wpsFormat,setWpsFormat]=useState("MUDAD_STANDARD");
+  const [gosiData,setGosiData]=useState<{rows:{employee:{empCode:string;nameEn:string;nameAr:string};wageBase:string;employeeShare:string;employerShare:string}[];totals:{wage:string;employee:string;employer:string}}|null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -160,6 +162,11 @@ export function PayrollPage() {
         gross: slip.grossSalary, deductions: slip.totalDeductions, net: slip.netSalary })) });
     } catch (cause) { console.error("Could not export payroll:", cause); setError("EXPORT_FAILED"); }
   }
+  async function loadGosi(){
+    if(!detail)return;
+    const response=await fetch(`/api/payroll/gosi?companyId=${detail.companyId}&month=${detail.payMonth.slice(0,7)}`,{cache:"no-store"});
+    if(response.ok)setGosiData(await response.json());
+  }
   async function exportWps() {
     if (!detail || !window.confirm(t(
       "Use current employee bank details to prepare a review spreadsheet? Check the spreadsheet against your bank's required format before submission.",
@@ -175,6 +182,14 @@ export function PayrollPage() {
         throw new Error(problem.error ?? "SERVER_ERROR");
       }
       const data = await response.json() as WpsData;
+      if(wpsFormat==="MUDAD_STANDARD"){
+        const csv=["establishmentId,bankCode,nationalId,iban,month,netPay"].concat(data.salarySlips.map((slip)=>[
+          "",slip.employee.bank.wpsBankCode,slip.employee.nationalIdNo,slip.employee.bankIban,data.payMonth.slice(0,7),slip.netSalary
+        ].join(","))).join("\n");
+        const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
+        const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`wps-mudad-${data.payMonth.slice(0,7)}.csv`;document.body.append(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        return;
+      }
       await exportToXlsx({ fileName: `wps-review-${data.payMonth.slice(0, 7)}`, sheetName: "WPS review", columns: [
         { key: "company", header: t("Company", "الشركة") }, { key: "month", header: t("Month", "الشهر") },
         { key: "date", header: t("Payment date", "تاريخ الدفع") }, { key: "employee", header: t("Employee", "الموظف") },
@@ -312,7 +327,7 @@ export function PayrollPage() {
         <button type="button" className={buttonClass} onClick={() => print("all")}>{t("Print all slips", "طباعة جميع المسيرات")}</button>
         <button type="button" className={buttonClass} disabled={busy} onClick={() => void exportSlips("merged")}>{t("Download PDF", "تنزيل PDF")}</button>
         <button type="button" className={buttonClass} disabled={busy} onClick={() => void exportSlips("zip")}>{t("Download slips ZIP", "تنزيل المسيرات ZIP")}</button>
-        {detail.status === "APPROVED" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void exportWps()}>{t("WPS review Excel", "كشف مراجعة حماية الأجور")}</button>}
+        {detail.status === "APPROVED" && <><select className={inputClass} aria-label={t("WPS format","صيغة حماية الأجور")} value={wpsFormat} onChange={(e)=>setWpsFormat(e.target.value)}><option value="MUDAD_STANDARD">Mudad Standard CSV</option><option value="AL_RAJHI">Al Rajhi</option><option value="SNB_ALAHLI">SNB / AlAhli</option><option value="RIYAD_BANK">Riyad Bank</option><option value="ALINMA">Alinma</option></select><button type="button" className={buttonClass} disabled={busy} onClick={() => void exportWps()}>{t("Bank / Mudad WPS Export","تصدير البنك / مدد")}</button><button type="button" className={buttonClass} onClick={()=>void loadGosi()}>{t("GOSI summary","ملخص التأمينات")}</button></>}
         <button type="button" className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div></div>
       {pdfProgress && <p role="status" className="mt-2 text-sm text-muted">{t("Preparing slips", "جارٍ إعداد المسيرات")} {pdfProgress}</p>}
       <p className="mt-2">{ar ? detail.company.nameAr : detail.company.nameEn} · {detail.payMonth.slice(0, 7)} · {t("Payment date", "تاريخ الدفع")}: {detail.payDate.slice(0, 10)}</p>
@@ -322,6 +337,7 @@ export function PayrollPage() {
         <tbody>{detail.salarySlips.map((slip) => <tr key={slip.id}><td className="border-t border-border p-2">{employeeName(slip.employee)}</td>
           {[slip.grossSalary, slip.totalDeductions, slip.netSalary].map((value, index) => <td key={index} className="border-t border-border p-2 text-end tabular-nums">{value}</td>)}
           <td className="border-t border-border p-2"><button type="button" className={buttonClass} onClick={() => print(slip.id)}>{t("Print slip", "طباعة المسير")}</button></td></tr>)}</tbody></table></div>
+      {gosiData&&<div className="mt-4 overflow-x-auto rounded-xl border border-border p-3"><h3 className="mb-2 font-semibold">{t("GOSI Monthly Summary","ملخص التأمينات الشهري")}</h3><table className="w-full text-sm"><thead><tr><th className="p-2 text-start">{t("Employee","الموظف")}</th><th className="p-2 text-end">{t("Wage base","أجر الاشتراك")}</th><th className="p-2 text-end">{t("Employee share","اشتراك الموظف")}</th><th className="p-2 text-end">{t("Employer share","اشتراك صاحب العمل")}</th></tr></thead><tbody>{gosiData.rows.map((row)=><tr key={row.employee.empCode}><td className="border-t border-border p-2">{employeeName(row.employee)}</td><td className="border-t border-border p-2 text-end tabular-nums">{row.wageBase}</td><td className="border-t border-border p-2 text-end tabular-nums">{row.employeeShare}</td><td className="border-t border-border p-2 text-end tabular-nums">{row.employerShare}</td></tr>)}</tbody></table><p className="mt-2 tabular-nums">{t("Totals","الإجماليات")}: {gosiData.totals.wage} · {gosiData.totals.employee} · {gosiData.totals.employer}</p></div>}
     </div>}
     {detail && printSelection === "list" && <div className="hidden print:block"><PrintLayout company={detail.company} title={detail.status === "DRAFT" ? t("Draft payroll", "مسودة الرواتب") : t("Payroll", "مسير الرواتب")} subtitle={detail.payMonth.slice(0, 7)}>
       <table className="w-full text-sm"><thead><tr><th className="text-start">{t("Employee", "الموظف")}</th>

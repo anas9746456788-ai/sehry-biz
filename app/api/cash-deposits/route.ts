@@ -6,6 +6,7 @@ import { cashControlSummary, depositSelect, depositWhere, managerDeposit, parseD
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { readUploadForm, removeImage, saveImage } from "@/lib/storage";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function GET(request: Request) {
   await connection();
@@ -58,7 +59,11 @@ export async function POST(request: Request) {
     await assertShopAccess(user, input.shopId);
     if (file) url = await saveImage(file, "deposits", 250 * 1024);
     const slip = url;
-    const row = await prisma.$transaction((tx) => submitDeposit(tx, input, { id: BigInt(user.id), manager }, slip), { timeout: 20000 });
+    const row = await prisma.$transaction(async (tx) => {
+      const shop = await tx.shop.findUniqueOrThrow({ where: { id: input.shopId }, select: { companyId: true } });
+      await assertPeriodOpen(tx, shop.companyId, input.depositDate);
+      return submitDeposit(tx, input, { id: BigInt(user.id), manager }, slip);
+    }, { timeout: 20000 });
     url = null;
     return jsonResponse(manager ? managerDeposit(row) : row, { status: 201 });
   } catch (error) {

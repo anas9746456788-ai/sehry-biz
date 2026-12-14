@@ -4,6 +4,7 @@ import { reverseJournal } from "@/lib/accounting";
 import { billStatus } from "@/lib/ap-ar";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
+import { assertPeriodOpen } from "@/lib/fiscal-period";
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -14,6 +15,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     await prisma.$transaction(async (tx) => {
       const payment = await tx.partyPayment.findUnique({ where: { id }, include: { allocations: true } });
       if (!payment) throw new ApiError(404, "NOT_FOUND");
+      await assertPeriodOpen(tx, payment.companyId, payment.paymentDate);
       for (const allocation of payment.allocations) {
         if (allocation.billId) {
           const bill = await tx.purchaseBill.findUniqueOrThrow({ where: { id: allocation.billId } });

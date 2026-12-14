@@ -42,6 +42,15 @@ model Company {
   creditCustomers    CreditCustomer[]
   creditInvoices     CreditInvoice[]
   partyPayments      PartyPayment[]
+  bankAccounts       BankAccount[]
+  bankReconciliations BankReconciliation[]
+  fiscalPeriods      FiscalPeriod[]
+  operationalAlertRules OperationalAlertRule[]
+  approvalRules      ApprovalWorkflowRule[]
+  approvalRequests   ApprovalRequest[]
+  payrollConfig      CompanyPayrollConfig?
+  customFieldDefs    CustomFieldDefinition[]
+  dataImportJobs     DataImportJob[]
   scopedUsers        User[]              @relation("UserAllowedCompany")
 
   @@map("companies")
@@ -80,6 +89,15 @@ model User {
   verifiedCashDeposits       CashDeposit[]        @relation("CashDepositVerifiedBy")
   recordedPartyPayments      PartyPayment[]       @relation("PartyPaymentRecordedBy")
   createdCreditInvoices       CreditInvoice[]      @relation("CreditInvoiceCreatedBy")
+  reconciledBankStatements    BankReconciliation[] @relation("BankReconciliationReconciledBy")
+  lockedFiscalPeriods        FiscalPeriod[]       @relation("FiscalPeriodLockedBy")
+  reopenedFiscalPeriods      FiscalPeriod[]       @relation("FiscalPeriodReopenedBy")
+  importedDataJobs           DataImportJob[]      @relation("DataImportJobImportedBy")
+  updatedOperationalAlertRules OperationalAlertRule[] @relation("OperationalAlertRuleUpdatedBy")
+  requestedApprovalRequests ApprovalRequest[] @relation("ApprovalRequestRequestedBy")
+  accountantReviewedRequests ApprovalRequest[] @relation("ApprovalRequestAccountant")
+  adminDecidedRequests ApprovalRequest[] @relation("ApprovalRequestAdmin")
+  approvalActions ApprovalActionLog[]
 
   @@index([allowedCompanyId])
   @@map("users")
@@ -149,6 +167,7 @@ model ChartOfAccount {
   isActive        Boolean            @default(true) @map("is_active")
   expenseCats     ExpenseCategory[]
   journalLines    JournalEntryLine[]
+  bankAccounts    BankAccount[]
 
   @@map("chart_of_accounts")
 }
@@ -198,6 +217,7 @@ model Shop {
   cashDeposits       CashDeposit[]
   creditInvoices     CreditInvoice[]
   partyPayments      PartyPayment[]
+  approvalRequests   ApprovalRequest[]
 
   @@map("shops")
 }
@@ -234,6 +254,11 @@ model Employee {
   id              BigInt  @id @default(autoincrement())
   empCode         String  @unique @map("emp_code") @db.VarChar(20) // EMP-0001
   shopId          BigInt  @map("shop_id")
+  joiningDate     DateTime? @map("joining_date") @db.Date
+  isSaudiNational Boolean   @default(false) @map("is_saudi_national")
+  gosiWageOverride Decimal? @map("gosi_wage_override") @db.Decimal(15, 2)
+  gosiExcluded    Boolean   @default(false) @map("gosi_excluded")
+  bankShortCode   String?   @map("bank_short_code") @db.VarChar(20)
   nameEn          String  @map("name_en") @db.VarChar(200)
   nameAr          String  @map("name_ar") @db.VarChar(200)
   nationalityId   BigInt  @map("nationality_id")
@@ -593,6 +618,7 @@ model PurchaseBill {
   balanceDue     Decimal            @default(0.00) @map("balance_due") @db.Decimal(15, 2)
   paymentStatus  BillPaymentStatus  @default(PAID) @map("payment_status")
   isLocked       Boolean            @default(false) @map("is_locked")
+  approvalStatus ApprovalStatus      @default(APPROVED) @map("approval_status")
   reversedBillId BigInt?            @map("reversed_bill_id")
   createdBy      BigInt             @map("created_by")
   createdAt      DateTime           @default(now()) @map("created_at")
@@ -721,6 +747,7 @@ model PartyPayment {
   recordedById    BigInt                 @map("recorded_by_id")
   createdAt       DateTime               @default(now()) @map("created_at")
   updatedAt       DateTime               @updatedAt @map("updated_at")
+  approvalStatus  ApprovalStatus         @default(APPROVED) @map("approval_status")
 
   company       Company                 @relation(fields: [companyId], references: [id])
   shop          Shop?                  @relation(fields: [shopId], references: [id])
@@ -749,6 +776,348 @@ model PartyPaymentAllocation {
   @@map("party_payment_allocations")
 }
 
+enum BankReconciliationStatus {
+  DRAFT
+  RECONCILED
+}
+
+model BankAccount {
+  id                 BigInt   @id @default(autoincrement())
+  companyId          BigInt   @map("company_id")
+  glAccountId        BigInt?  @map("gl_account_id")
+  nameEn             String   @map("name_en") @db.VarChar(200)
+  nameAr             String   @map("name_ar") @db.VarChar(200)
+  bankName           String   @map("bank_name") @db.VarChar(200)
+  accountNumber      String   @map("account_number") @db.VarChar(40)
+  iban               String   @map("iban") @db.VarChar(24)
+  openingBalance     Decimal  @default(0.00) @map("opening_balance") @db.Decimal(15, 2)
+  openingBalanceDate DateTime @map("opening_balance_date") @db.Date
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  company         Company               @relation(fields: [companyId], references: [id])
+  glAccount       ChartOfAccount?       @relation(fields: [glAccountId], references: [id])
+  reconciliations BankReconciliation[]
+
+  @@unique([companyId, accountNumber])
+  @@index([companyId, isActive])
+  @@map("bank_accounts")
+}
+
+model BankReconciliation {
+  id                    BigInt                    @id @default(autoincrement())
+  companyId             BigInt                    @map("company_id")
+  bankAccountId         BigInt                    @map("bank_account_id")
+  statementFromDate     DateTime                  @map("statement_from_date") @db.Date
+  statementToDate       DateTime                  @map("statement_to_date") @db.Date
+  statementOpeningBalance Decimal                  @map("statement_opening_balance") @db.Decimal(15, 2)
+  statementClosingBalance Decimal                  @map("statement_closing_balance") @db.Decimal(15, 2)
+  bookClosingBalance    Decimal                   @map("book_closing_balance") @db.Decimal(15, 2)
+  differenceAmount      Decimal                   @map("difference_amount") @db.Decimal(15, 2)
+  status                BankReconciliationStatus  @default(DRAFT) @map("status")
+  reconciledById        BigInt?                   @map("reconciled_by_id")
+  reconciledAt          DateTime?                 @map("reconciled_at")
+  notes                 String?                   @db.VarChar(500)
+  createdAt             DateTime                  @default(now()) @map("created_at")
+  updatedAt             DateTime                  @updatedAt @map("updated_at")
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  bankAccount BankAccount         @relation(fields: [bankAccountId], references: [id])
+  reconciledBy User?              @relation("BankReconciliationReconciledBy", fields: [reconciledById], references: [id])
+  lines       BankStatementLine[]
+
+  @@unique([companyId, bankAccountId, statementFromDate, statementToDate])
+  @@index([companyId, status])
+  @@map("bank_reconciliations")
+}
+
+enum BankStatementMatchStatus {
+  UNMATCHED
+  MATCHED
+  ADJUSTED
+}
+
+model BankStatementLine {
+  id                 BigInt                    @id @default(autoincrement())
+  reconciliationId   BigInt                    @map("reconciliation_id")
+  txnDate            DateTime                  @map("txn_date") @db.Date
+  description        String                    @db.VarChar(500)
+  referenceNo        String?                   @map("reference_no") @db.VarChar(100)
+  debitAmount        Decimal                   @default(0.00) @map("debit_amount") @db.Decimal(15, 2)
+  creditAmount       Decimal                   @default(0.00) @map("credit_amount") @db.Decimal(15, 2)
+  matchStatus        BankStatementMatchStatus  @default(UNMATCHED) @map("match_status")
+  matchedSourceType  String?                   @map("matched_source_type") @db.VarChar(30)
+  matchedSourceId    String?                   @map("matched_source_id") @db.VarChar(60)
+  matchedJournalLineId String?                 @map("matched_journal_line_id") @db.VarChar(60)
+  notes              String?                   @db.VarChar(500)
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
+
+  @@index([reconciliationId, matchStatus])
+  @@map("bank_statement_lines")
+}
+
+enum FiscalPeriodStatus {
+  OPEN
+  LOCKED
+}
+
+model FiscalPeriod {
+  id             BigInt             @id @default(autoincrement())
+  companyId      BigInt             @map("company_id")
+  name           String             @db.VarChar(7)
+  startDate      DateTime           @map("start_date") @db.Date
+  endDate        DateTime           @map("end_date") @db.Date
+  status         FiscalPeriodStatus @default(OPEN) @map("status")
+  lockedById     BigInt?            @map("locked_by_id")
+  lockedAt       DateTime?          @map("locked_at")
+  lockNote       String?            @map("lock_note") @db.VarChar(500)
+  reopenedById   BigInt?            @map("reopened_by_id")
+  reopenedAt     DateTime?          @map("reopened_at")
+  reopenReason   String?            @map("reopen_reason") @db.VarChar(500)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  company    Company @relation(fields: [companyId], references: [id])
+  lockedBy   User?   @relation("FiscalPeriodLockedBy", fields: [lockedById], references: [id])
+  reopenedBy User?   @relation("FiscalPeriodReopenedBy", fields: [reopenedById], references: [id])
+
+  @@unique([companyId, name])
+  @@index([companyId, startDate, endDate])
+  @@map("fiscal_periods")
+}
+
+enum WpsBankFormat {
+  MUDAD_STANDARD
+  AL_RAJHI
+  SNB_ALAHLI
+  RIYAD_BANK
+  ALINMA
+}
+
+model CompanyPayrollConfig {
+  id                     BigInt        @id @default(autoincrement())
+  companyId              BigInt        @unique @map("company_id")
+  saudiEmployeeGosiRate  Decimal       @default(9.75) @map("saudi_employee_gosi_rate") @db.Decimal(5, 2)
+  saudiEmployerGosiRate  Decimal       @default(11.75) @map("saudi_employer_gosi_rate") @db.Decimal(5, 2)
+  nonSaudiEmployerGosiRate Decimal     @default(2.00) @map("non_saudi_employer_gosi_rate") @db.Decimal(5, 2)
+  gosiWageCap            Decimal       @default(45000.00) @map("gosi_wage_cap") @db.Decimal(15, 2)
+  defaultWpsBankFormat   WpsBankFormat @default(MUDAD_STANDARD) @map("default_wps_bank_format")
+  wpsEstablishmentId     String?       @map("wps_establishment_id") @db.VarChar(30)
+  wpsPayerIban           String?       @map("wps_payer_iban") @db.VarChar(24)
+  createdAt              DateTime      @default(now()) @map("created_at")
+  updatedAt              DateTime      @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@map("company_payroll_configs")
+}
+
+enum CustomFieldEntityType {
+  EMPLOYEE
+  SHOP
+  SUPPLIER
+  CREDIT_CUSTOMER
+  BILL
+  EXPENSE
+  CREDIT_INVOICE
+}
+
+enum CustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+  BOOLEAN
+}
+
+model CustomFieldDefinition {
+  id          BigInt               @id @default(autoincrement())
+  companyId   BigInt               @map("company_id")
+  entityType  CustomFieldEntityType @map("entity_type")
+  fieldKey    String               @map("field_key") @db.VarChar(80)
+  labelEn     String               @map("label_en") @db.VarChar(150)
+  labelAr     String               @map("label_ar") @db.VarChar(150)
+  fieldType   CustomFieldType @map("field_type")
+  optionsJson Json?                @map("options_json")
+  isRequired  Boolean              @default(false) @map("is_required")
+  isActive    Boolean              @default(true) @map("is_active")
+  sortOrder   Int                  @default(0) @map("sort_order")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  company Company            @relation(fields: [companyId], references: [id])
+  values  CustomFieldValue[]
+
+  @@unique([companyId, entityType, fieldKey])
+  @@index([companyId, entityType, isActive])
+  @@map("custom_field_definitions")
+}
+
+model CustomFieldValue {
+  id           BigInt   @id @default(autoincrement())
+  definitionId BigInt   @map("definition_id")
+  entityType   CustomFieldEntityType @map("entity_type")
+  entityId     String   @map("entity_id") @db.VarChar(80)
+  valueText    String?  @map("value_text") @db.VarChar(2000)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  definition CustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([definitionId, entityId])
+  @@index([entityType, entityId])
+  @@map("custom_field_values")
+}
+
+enum DataImportType {
+  EMPLOYEES
+  SUPPLIERS
+  CREDIT_CUSTOMERS
+  OPENING_BALANCES
+}
+
+enum DataImportStatus {
+  PREVIEWED
+  COMPLETED
+  FAILED
+}
+
+model DataImportJob {
+  id               BigInt           @id @default(autoincrement())
+  companyId        BigInt           @map("company_id")
+  importType       DataImportType   @map("import_type")
+  fileName         String           @map("file_name") @db.VarChar(255)
+  totalRows        Int              @map("total_rows")
+  importedRows     Int              @default(0) @map("imported_rows")
+  skippedRows      Int              @default(0) @map("skipped_rows")
+  status           DataImportStatus @default(PREVIEWED) @map("status")
+  errorSummaryJson Json?            @map("error_summary_json")
+  importedById     BigInt           @map("imported_by_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  company    Company @relation(fields: [companyId], references: [id])
+  importedBy User    @relation("DataImportJobImportedBy", fields: [importedById], references: [id])
+
+  @@index([companyId, createdAt])
+  @@map("data_import_jobs")
+}
+
+enum ApprovalStatus {
+  APPROVED
+  PENDING_ACCOUNTANT
+  PENDING_ADMIN
+  REJECTED
+}
+
+enum ApprovalModule {
+  EXPENSE
+  PURCHASE_BILL
+  PARTY_PAYMENT
+  CREDIT_LIMIT_OVERRIDE
+}
+
+enum ApprovalRequestStatus {
+  PENDING_ACCOUNTANT
+  PENDING_ADMIN
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ApprovalAction {
+  SUBMITTED
+  ACCOUNTANT_ENDORSED
+  ADMIN_APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model OperationalAlertRule {
+  id                     BigInt   @id @default(autoincrement())
+  companyId              BigInt   @unique @map("company_id")
+  cashVarianceThreshold  Decimal  @default(50.00) @map("cash_variance_threshold") @db.Decimal(15, 2)
+  codPendingMaxHours     Int      @default(24) @map("cod_pending_max_hours")
+  depositVerifyMaxHours  Int      @default(48) @map("deposit_verify_max_hours")
+  missingSalesAlertEnabled Boolean @default(true) @map("missing_sales_alert_enabled")
+  overdueBillAlertDays   Int      @default(0) @map("overdue_bill_alert_days")
+  updatedById            BigInt   @map("updated_by_id")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  company   Company @relation(fields: [companyId], references: [id])
+  updatedBy User    @relation("OperationalAlertRuleUpdatedBy", fields: [updatedById], references: [id])
+
+  @@map("operational_alert_rules")
+}
+
+model ApprovalWorkflowRule {
+  id                    BigInt         @id @default(autoincrement())
+  companyId             BigInt         @map("company_id")
+  module                ApprovalModule
+  minAmountThreshold    Decimal        @default(0.00) @map("min_amount_threshold") @db.Decimal(15, 2)
+  requireAccountantStep Boolean        @default(true) @map("require_accountant_step")
+  requireAdminStep      Boolean        @default(true) @map("require_admin_step")
+  isActive              Boolean        @default(true) @map("is_active")
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, module])
+  @@map("approval_workflow_rules")
+}
+
+model ApprovalRequest {
+  id                     BigInt                @id @default(autoincrement())
+  companyId              BigInt                @map("company_id")
+  shopId                 BigInt?               @map("shop_id")
+  module                 ApprovalModule
+  recordId               BigInt                @map("record_id")
+  amount                 Decimal               @db.Decimal(15, 2)
+  summaryText            String                @map("summary_text") @db.VarChar(500)
+  requestedById          BigInt                @map("requested_by_id")
+  status                 ApprovalRequestStatus @default(PENDING_ACCOUNTANT)
+  currentStep            Int                   @default(1) @map("current_step")
+  accountantReviewedById BigInt?               @map("accountant_reviewed_by_id")
+  accountantReviewedAt   DateTime?             @map("accountant_reviewed_at")
+  adminDecidedById       BigInt?               @map("admin_decided_by_id")
+  adminDecidedAt         DateTime?             @map("admin_decided_at")
+  rejectionReason        String?               @map("rejection_reason") @db.VarChar(500)
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @updatedAt @map("updated_at")
+
+  company              Company            @relation(fields: [companyId], references: [id])
+  shop                 Shop?              @relation(fields: [shopId], references: [id])
+  requestedBy          User               @relation("ApprovalRequestRequestedBy", fields: [requestedById], references: [id])
+  accountantReviewedBy User?              @relation("ApprovalRequestAccountant", fields: [accountantReviewedById], references: [id])
+  adminDecidedBy       User?              @relation("ApprovalRequestAdmin", fields: [adminDecidedById], references: [id])
+  actions              ApprovalActionLog[]
+
+  @@index([companyId, status])
+  @@index([module, recordId])
+  @@map("approval_requests")
+}
+
+model ApprovalActionLog {
+  id        BigInt         @id @default(autoincrement())
+  requestId BigInt         @map("request_id")
+  actorId   BigInt         @map("actor_id")
+  actorRoleCode String     @map("actor_role_code") @db.VarChar(50)
+  action    ApprovalAction
+  comment   String?        @db.VarChar(500)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  request ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User            @relation(fields: [actorId], references: [id])
+
+  @@index([requestId, createdAt])
+  @@map("approval_action_logs")
+}
+
 model CompanyExpense {
   id            BigInt   @id @default(autoincrement())
   expenseCode   String   @unique @map("expense_code") @db.VarChar(20) // EXP-0001
@@ -767,6 +1136,7 @@ model CompanyExpense {
   paidBy        String?  @map("paid_by") @db.VarChar(120)
   remarks       String?
   isLocked      Boolean  @default(false) @map("is_locked")
+  approvalStatus ApprovalStatus @default(APPROVED) @map("approval_status")
   createdBy     BigInt   @map("created_by")
   createdAt     DateTime @default(now()) @map("created_at")
 
@@ -899,6 +1269,9 @@ model SalarySlip {
   overtimePay              Decimal    @default(0.00) @map("overtime_pay") @db.Decimal(15, 2)
   grossSalary              Decimal    @default(0.00) @map("gross_salary") @db.Decimal(15, 2)
   gosiDeduction            Decimal    @default(0.00) @map("gosi_deduction") @db.Decimal(15, 2)
+  gosiWageBase             Decimal    @default(0.00) @map("gosi_wage_base") @db.Decimal(15, 2)
+  gosiEmployeeShare        Decimal    @default(0.00) @map("gosi_employee_share") @db.Decimal(15, 2)
+  gosiEmployerShare        Decimal    @default(0.00) @map("gosi_employer_share") @db.Decimal(15, 2)
   unpaidLeaveDeduction     Decimal    @default(0.00) @map("unpaid_leave_deduction") @db.Decimal(15, 2)
   advanceDeduction         Decimal    @default(0.00) @map("advance_deduction") @db.Decimal(15, 2)
   statutoryDeductionArt91  Decimal    @default(0.00) @map("statutory_deduction_art91") @db.Decimal(15, 2)

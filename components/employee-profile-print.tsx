@@ -90,7 +90,7 @@ export function EmployeeProfilePrint({ id, onClose }: { id: string; onClose: () 
     ...(selection.email ? [{ label: t("Email", "البريد الإلكتروني"), value: display(employee.email) }] : []),
     ...(selection.nationality ? [{ label: t("Nationality", "الجنسية"), value: name(employee.nationality) }] : []),
     ...(selection.contract ? [
-      { label: t("Joining date", "تاريخ الالتحاق"), value: "—" },
+      { label: t("Joining date", "تاريخ الالتحاق"), value: date(employee.joiningDate) },
       { label: t("Contract type", "نوع العقد"), value: employee.contractType === "FIXED_TERM" ? t("Fixed term", "محدد المدة") : employee.contractType === "INDEFINITE" ? t("Indefinite", "غير محدد المدة") : employee.contractType },
     ] : []),
   ] : [];

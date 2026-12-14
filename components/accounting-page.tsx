@@ -8,6 +8,8 @@ import { PrintLayout, PrintSummary } from "@/components/print-layout";
 import type { DashboardScope } from "@/lib/dashboard-types";
 import { useCompanyLabels } from "@/components/company-labels";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import { BankReconciliationPage } from "@/components/bank-reconciliation-page";
+import { FiscalPeriodsPage } from "@/components/fiscal-periods-page";
 
 type Company = { id: string; companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null };
 type Account = { id: string; accountCode: string; nameEn: string; nameAr: string; accountType: string; isActive?: boolean };
@@ -41,7 +43,7 @@ export function AccountingPage() {
   const { language } = useLanguage();
   const ar = language === "ar";
   const t = (en: string, arabic: string) => ar ? arabic : en;
-  const [tab, setTab] = useState<"journal" | "ledger" | "audit">("journal");
+  const [tab, setTab] = useState<"journal" | "ledger" | "audit" | "bank" | "periods">("journal");
   const { lockedScope, scopeOptions } = useCompanyLabels();
   const isAdmin = useSessionUser()?.role === "FULL_ACCESS_ADMIN";
   const [scopeState, setScope] = useState<DashboardScope>("all");
@@ -228,11 +230,12 @@ export function AccountingPage() {
     </div>
     {error && <p role="alert" className="text-status-danger">{message}</p>}
     <div role="tablist" aria-label={t("Accounting sections", "أقسام المحاسبة")} className="flex flex-wrap gap-2 border-b border-border pb-2">
-      {(isAdmin ? ["journal", "ledger", "audit"] as const : ["journal", "ledger"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value}
+      {(isAdmin ? ["journal", "ledger", "bank", "periods", "audit"] as const : ["journal", "ledger", "bank", "periods"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={tab === value}
         onClick={() => { setTab(value); setSelectedId(""); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${tab === value ? "bg-brand-navy text-white" : "hover:bg-background"}`}>
-        {value === "journal" ? t("Vouchers", "القيود") : value === "ledger" ? t("Ledger", "الأستاذ") : t("Audit log", "سجل المراجعة")}
+        {value === "journal" ? t("Vouchers", "القيود") : value === "ledger" ? t("Ledger", "الأستاذ") : value === "bank" ? t("Bank Reconciliation", "التسوية البنكية") : value === "periods" ? t("Fiscal Periods", "الفترات المالية") : t("Audit log", "سجل المراجعة")}
       </button>)}
     </div>
+    {tab === "bank" ? <BankReconciliationPage /> : tab === "periods" ? <FiscalPeriodsPage /> : <>
     <div className="rounded-xl border border-border bg-surface p-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">{t("Company", "الشركة")}<select className={inputClass} value={scope} onChange={(event) => {
@@ -345,5 +348,6 @@ export function AccountingPage() {
         <tbody>{selected.lines.map((line) => <tr key={line.id}><td>{accountName(line.account)}</td><td>{line.shopId ? shopMap.get(line.shopId)?.shopCode ?? "—" : t("Head office", "المكتب الرئيسي")}</td>
           <td data-print-numeric="">{line.debit}</td><td data-print-numeric="">{line.credit}</td></tr>)}</tbody></table>
     </PrintLayout></div>}
+    </>}
   </section>;
 }

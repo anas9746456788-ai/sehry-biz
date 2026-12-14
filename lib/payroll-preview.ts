@@ -5,6 +5,7 @@ import { calculatePayroll } from "@/lib/payroll-calculation";
 import { salesId } from "@/lib/sales";
 import { serializeForJson } from "@/lib/serialize";
 import { bodyObject } from "@/lib/staff-ledger";
+import { calculateGosi } from "@/lib/gosi";
 
 function requiredString(value: unknown): string {
   if (typeof value !== "string" || !value) throw new ApiError(400, "INVALID_INPUT");
@@ -28,8 +29,8 @@ export function parsePayrollPreview(raw: unknown) {
       actualHourlyWage: requiredString(item.actualHourlyWage),
       basicHourlyWage: requiredString(item.basicHourlyWage),
       dailyWage: requiredString(item.dailyWage),
-      gosiContributionBase: requiredString(item.gosiContributionBase),
-      gosiRatePercent: requiredString(item.gosiRatePercent),
+      gosiContributionBase: typeof item.gosiContributionBase === "string" ? item.gosiContributionBase : "0",
+      gosiRatePercent: typeof item.gosiRatePercent === "string" ? item.gosiRatePercent : "0",
       advanceDeduction: requiredString(item.advanceDeduction),
       statutoryDeductionArt91: requiredString(item.statutoryDeductionArt91),
       otherDeductions: requiredString(item.otherDeductions),
@@ -42,18 +43,20 @@ export function parsePayrollPreview(raw: unknown) {
 export async function buildPayrollPreview(tx: Prisma.TransactionClient, input: ReturnType<typeof parsePayrollPreview>) {
   const { companyId, start, end, entries } = input;
   const ids = entries.map((entry) => entry.employeeId);
-  const [company, shops, employees, advances] = await Promise.all([
+  const [company, shops, employees, advances, payrollConfig] = await Promise.all([
     tx.company.findUnique({ where: { id: companyId }, select: { id: true, nameEn: true, nameAr: true, status: true } }),
     tx.shop.findMany({ where: { companyId }, select: { id: true } }),
     tx.employee.findMany({
       where: { id: { in: ids }, shop: { companyId, status: "ACTIVE" }, employmentStatus: "ACTIVE", approvalStatus: "APPROVED" },
       select: { id: true, empCode: true, nameEn: true, nameAr: true, shopId: true, basicSalary: true, housingAllowance: true,
-        transportAllowance: true, otherAllowances: true, gosiApplicable: true, paymentMethod: true, extEmployerName: true, careOfDetails: true },
+        transportAllowance: true, otherAllowances: true, gosiApplicable: true, gosiExcluded: true, isSaudiNational: true,
+        gosiWageOverride: true, paymentMethod: true, extEmployerName: true, careOfDetails: true },
     }),
     tx.salaryAdvance.groupBy({
       by: ["empId"], where: { empId: { in: ids }, companyId, advanceDate: { lt: end }, status: "OPEN" },
       _sum: { remainingBalance: true },
     }),
+    tx.companyPayrollConfig.findUnique({ where: { companyId } }),
   ]);
   if (!company || company.status !== "ACTIVE") throw new ApiError(400, "INVALID_COMPANY");
   if (employees.length !== ids.length) throw new ApiError(400, "INVALID_EMPLOYEE");
@@ -68,9 +71,27 @@ export async function buildPayrollPreview(tx: Prisma.TransactionClient, input: R
   const rows = entries.map((entry) => {
     const employee = employeesById.get(entry.employeeId);
     if (!employee) throw new ApiError(400, "INVALID_EMPLOYEE");
+    const gosiConfig = {
+      saudiEmployeeGosiRate: payrollConfig?.saudiEmployeeGosiRate ?? new Prisma.Decimal("9.75"),
+      saudiEmployerGosiRate: payrollConfig?.saudiEmployerGosiRate ?? new Prisma.Decimal("11.75"),
+      nonSaudiEmployerGosiRate: payrollConfig?.nonSaudiEmployerGosiRate ?? new Prisma.Decimal("2.00"),
+      gosiWageCap: payrollConfig?.gosiWageCap ?? new Prisma.Decimal("45000"),
+    };
+    const gosi = calculateGosi({
+      gosiExcluded: employee.gosiExcluded || !employee.gosiApplicable,
+      isSaudiNational: employee.isSaudiNational,
+      gosiWageOverride: employee.gosiWageOverride,
+      basicSalary: employee.basicSalary,
+      housingAllowance: employee.housingAllowance,
+      config: gosiConfig,
+    });
+    const employeeGosiRate = employee.isSaudiNational && !gosi.gosiWageBase.isZero()
+      ? gosiConfig.saudiEmployeeGosiRate : new Prisma.Decimal(0);
     const values = calculatePayroll({
       ...entry, basicSalary: employee.basicSalary.toFixed(2), housingAllowance: employee.housingAllowance.toFixed(2),
       transportAllowance: employee.transportAllowance.toFixed(2), otherAllowances: employee.otherAllowances.toFixed(2),
+      gosiContributionBase: gosi.gosiWageBase.toFixed(2),
+      gosiRatePercent: employeeGosiRate.toFixed(2),
       unpaidLeaveDeduction: (leavesById.get(employee.id) ?? new Prisma.Decimal(0)).toFixed(2),
     });
     if (!employee.gosiApplicable && (!new Prisma.Decimal(entry.gosiContributionBase).isZero() ||
@@ -79,7 +100,15 @@ export async function buildPayrollPreview(tx: Prisma.TransactionClient, input: R
     if (values.advanceDeduction.gt(outstandingAdvance)) throw new ApiError(400, "ADVANCE_EXCEEDS_BALANCE");
     return { employee: { id: employee.id, empCode: employee.empCode, nameEn: employee.nameEn, nameAr: employee.nameAr,
       shopId: employee.shopId, paymentMethod: employee.paymentMethod, extEmployerName: employee.extEmployerName, careOfDetails: employee.careOfDetails },
-      outstandingAdvance, ...values };
+      outstandingAdvance,
+      gosiWageBase: gosi.gosiWageBase,
+      gosiEmployeeShare: gosi.gosiEmployeeShare,
+      gosiEmployerShare: gosi.gosiEmployerShare,
+      ...values,
+      gosiDeduction: gosi.gosiEmployeeShare,
+      totalDeductions: gosi.gosiEmployeeShare.plus(values.unpaidLeaveDeduction).plus(values.advanceDeduction).plus(values.statutoryDeductionArt91).plus(values.otherDeductions),
+      netSalary: values.grossSalary.minus(gosi.gosiEmployeeShare).minus(values.unpaidLeaveDeduction).minus(values.advanceDeduction).minus(values.statutoryDeductionArt91).minus(values.otherDeductions),
+    };
   });
   return { company: { id: company.id, nameEn: company.nameEn, nameAr: company.nameAr }, month: start,
     salaryBasis: "CURRENT_EMPLOYEE_RECORD", advanceBalanceBasis: "CURRENT_BALANCE", rows };
