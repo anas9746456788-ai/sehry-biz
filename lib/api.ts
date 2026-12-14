@@ -7,12 +7,32 @@ export class ApiError extends Error {
   }
 }
 
+function forwardedHeaderValue(value: string | null): string | null {
+  if (!value) return null;
+  const first = value.split(",", 1)[0]?.trim();
+  return first || null;
+}
+
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");
   if (origin) {
-    const host = request.headers.get("host");
-    const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    if (!host || !["http", "https"].includes(protocol) || origin !== `${protocol}://${host}`) {
+    const forwardedHost = forwardedHeaderValue(request.headers.get("x-forwarded-host"));
+    const forwardedProto = forwardedHeaderValue(request.headers.get("x-forwarded-proto"));
+    const host = forwardedHost ?? request.headers.get("host");
+    const protocol = forwardedProto ?? new URL(request.url).protocol.replace(":", "");
+
+    let originUrl: URL;
+    let effectiveUrl: URL;
+    try {
+      originUrl = new URL(origin);
+      effectiveUrl = new URL(`${protocol}://${host}`);
+    } catch {
+      throw new ApiError(403, "INVALID_ORIGIN");
+    }
+
+    if (!["http:", "https:"].includes(originUrl.protocol) ||
+        !["http", "https"].includes(protocol) ||
+        originUrl.origin !== effectiveUrl.origin) {
       throw new ApiError(403, "INVALID_ORIGIN");
     }
   }
