@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { ApiError, apiError } from "@/lib/api";
 import { companyScopeWhere, enforceSlotScope, requireFinanceAccess } from "@/lib/auth";
-import { agingTotals } from "@/lib/ap-ar";
+import { agingTotals, historicalApItems, historicalArItems } from "@/lib/ap-ar";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -17,12 +17,13 @@ export async function GET(request: Request) {
     const asOf = new Date(`${asOfText}T00:00:00.000Z`);
     if (!Number.isFinite(asOf.getTime()) || asOf.toISOString().slice(0,10) !== asOfText) throw new ApiError(400, "INVALID_DATE");
     const companyWhere = { ...companyScopeWhere(user), ...(scope === "all" ? {} : { company: { companySlot: scope === "slot1" ? 1 : 2 } }) };
+    const allocationSelect = { select: { allocatedAmount:true, payment: { select: { paymentDate:true, approvalStatus:true } } } };
     const [bills, invoices] = await Promise.all([
-      prisma.purchaseBill.findMany({ where: companyWhere, select: { dueDate:true, billDate:true, totalAmount:true, paidAmount:true } }),
-      prisma.creditInvoice.findMany({ where: companyWhere, select: { dueDate:true, totalAmount:true, paidAmount:true, status:true } }),
+      prisma.purchaseBill.findMany({ where: { ...companyWhere, approvalStatus: "APPROVED", billDate: { lte: asOf } }, select: { dueDate:true, billDate:true, totalAmount:true, paymentMethod:true, approvalStatus:true, allocations: allocationSelect } }),
+      prisma.creditInvoice.findMany({ where: { ...companyWhere, status: { in: ["POSTED","PARTIAL","PAID"] }, invoiceDate: { lte: asOf } }, select: { dueDate:true, invoiceDate:true, totalAmount:true, status:true, allocations: allocationSelect } }),
     ]);
-    const ap = agingTotals(bills.filter((row) => row.paidAmount.lt(row.totalAmount)).map((row) => ({ dueDate: row.dueDate ?? row.billDate, outstanding: row.totalAmount.minus(row.paidAmount) })), asOf);
-    const ar = agingTotals(invoices.filter((row) => ["POSTED","PARTIAL"].includes(row.status)).map((row) => ({ dueDate: row.dueDate, outstanding: row.totalAmount.minus(row.paidAmount) })), asOf);
+    const ap = agingTotals(historicalApItems(bills, asOf), asOf);
+    const ar = agingTotals(historicalArItems(invoices, asOf), asOf);
     const format = (value: typeof ap) => ({
       current: value.current.toFixed(2), days30: value.days30.toFixed(2), days60: value.days60.toFixed(2),
       days90: value.days90.toFixed(2), days90Plus: value.days90Plus.toFixed(2),

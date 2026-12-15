@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { ApiError, apiError } from "@/lib/api";
 import { companyScopeWhere, enforceSlotScope, requireFinanceAccess } from "@/lib/auth";
-import { agingTotals } from "@/lib/ap-ar";
+import { agingTotals, historicalApItems, historicalArItems } from "@/lib/ap-ar";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -25,22 +25,15 @@ export async function GET(request: Request) {
       ...companyScopeWhere(user),
       ...(scope === "all" ? {} : { company: { companySlot: scope === "slot1" ? 1 : 2 } }),
     };
+    const allocationSelect = { select: { allocatedAmount:true, payment: { select: { paymentDate:true, approvalStatus:true } } } };
     const [bills, invoices, supplierRows, customerRows] = await prisma.$transaction(async (tx) => Promise.all([
-      tx.purchaseBill.findMany({ where: companyWhere, select: { id:true, dueDate:true, billDate:true, totalAmount:true, paidAmount:true, paymentStatus:true, supplierId:true, supplier:true, companyId:true } }),
-      tx.creditInvoice.findMany({ where: companyWhere, select: { id:true, dueDate:true, invoiceDate:true, totalAmount:true, paidAmount:true, status:true, creditCustomerId:true, customer:true, companyId:true } }),
+      tx.purchaseBill.findMany({ where: { ...companyWhere, approvalStatus: "APPROVED", billDate: { lte: asOf } }, select: { dueDate:true, billDate:true, totalAmount:true, paymentMethod:true, approvalStatus:true, allocations: allocationSelect } }),
+      tx.creditInvoice.findMany({ where: { ...companyWhere, status: { in: ["POSTED","PARTIAL","PAID"] }, invoiceDate: { lte: asOf } }, select: { dueDate:true, invoiceDate:true, totalAmount:true, status:true, allocations: allocationSelect } }),
       tx.supplier.findMany({ select: { id:true, nameEn:true, nameAr:true, openingBalance:true, isActive:true } }),
       tx.creditCustomer.findMany({ where: companyScopeWhere(user), select: { id:true, companyId:true, code:true, nameEn:true, nameAr:true, openingBalance:true, creditLimit:true, isActive:true } }),
     ]));
-    const apItems = bills.filter((bill) => bill.paidAmount.lt(bill.totalAmount)).map((bill) => ({
-      dueDate: bill.dueDate ?? bill.billDate,
-      outstanding: bill.totalAmount.minus(bill.paidAmount),
-    }));
-    const arItems = invoices.filter((invoice) => ["POSTED","PARTIAL"].includes(invoice.status)).map((invoice) => ({
-      dueDate: invoice.dueDate,
-      outstanding: invoice.totalAmount.minus(invoice.paidAmount),
-    }));
-    const apAging = agingTotals(apItems, asOf);
-    const arAging = agingTotals(arItems, asOf);
+    const apAging = agingTotals(historicalApItems(bills, asOf), asOf);
+    const arAging = agingTotals(historicalArItems(invoices, asOf), asOf);
     const totalAP = apAging.current.plus(apAging.days30).plus(apAging.days60).plus(apAging.days90).plus(apAging.days90Plus);
     const totalAR = arAging.current.plus(arAging.days30).plus(arAging.days60).plus(arAging.days90).plus(arAging.days90Plus);
     const overdueAP = apAging.days30.plus(apAging.days60).plus(apAging.days90).plus(apAging.days90Plus);
