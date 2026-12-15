@@ -225,12 +225,12 @@ body {
 .print-studio__workspace { background: #e5e7eb; }
 :root[data-theme="dark"] .print-studio__workspace { background: #1e293b; }
 .print-studio__paper {
-  width: 210mm;
-  min-height: 297mm;
+  --paper-width: 210mm;
+  --paper-height: 297mm;
+  --paper-margin: 12mm;
+  --paper-gap: 16px;
+  width: var(--paper-width);
   margin: 0 auto;
-  padding: 12mm;
-  background: #fff;
-  box-shadow: 0 6px 24px #0f172a30;
   color: #0f172a;
   color-scheme: light;
   --background: #fff;
@@ -239,8 +239,26 @@ body {
   --border: #cbd5e1;
   --muted: #475569;
 }
-.print-studio__paper[data-orientation="landscape"] { width: 297mm; min-height: 210mm; }
-.print-studio__paper > .print-layout--a4 { width: 100%; min-height: 0; padding: 0; margin: 0; }
+.print-studio__paper[data-paginated][data-orientation="landscape"] { --paper-width: 297mm; --paper-height: 210mm; }
+.print-studio__paper[data-paginated] {
+  min-height: var(--paper-height);
+  width: calc(var(--paper-count, 1) * (var(--paper-width) + var(--paper-gap)) - var(--paper-gap));
+  padding: var(--paper-margin);
+  --paper-direction: to right;
+  background: repeating-linear-gradient(var(--paper-direction), #fff 0 var(--paper-width),
+    transparent var(--paper-width) calc(var(--paper-width) + var(--paper-gap)));
+}
+.print-studio__paper:dir(rtl) { --paper-direction: to left; }
+.print-studio__paper[data-paginated] .print-studio__flow {
+  width: calc(var(--paper-width) - 2 * var(--paper-margin));
+  height: calc(var(--paper-height) - 2 * var(--paper-margin));
+  column-count: 1;
+  column-fill: auto;
+  column-gap: calc(2 * var(--paper-margin) + var(--paper-gap));
+}
+.print-studio__flow > .print-layout--a4 { width: 100%; min-height: 0; padding: 0; margin: 0; }
+.print-studio__flow :is(tr, thead, tfoot, .print-info-card, .print-layout__company-header, .print-layout__title-strip, .print-signatures) { break-inside: avoid; }
+.print-studio__flow .employee-profile-attachments { break-before: column; }
 .print-studio__paper .print-layout--a4 * { color: #0f172a !important; background-color: transparent !important; border-color: #cbd5e1; }
 .print-studio__paper [data-print-excluded], .print-studio__paper .print\:hidden { display: none !important; }
 .print-studio__paper .hidden:not(.print\:hidden) { display: block; }
@@ -249,7 +267,7 @@ body {
 .print-studio__paper [data-print-layout] select, .print-studio__paper [data-print-layout] textarea { display: none !important; }
 .print-studio__paper .overflow-x-auto { overflow: visible !important; }
 .print-studio__paper table { width: 100%; min-width: 0 !important; max-width: 100%; border-collapse: collapse; }
-.print-studio__paper th, .print-studio__paper td { border: 1px solid #cbd5e1; padding: 4px 6px; font-size: 10px; overflow-wrap: anywhere; }
+.print-studio__paper th, .print-studio__paper td { border: 1px solid #cbd5e1; padding: 4px 6px; font-size: 10px; text-align: start; overflow-wrap: anywhere; }
 .print-studio__paper .print-layout--a4 th { background: #f1f5f9 !important; color: #0f2544 !important; }
 .print-studio__paper .print-layout--a4 tbody tr:nth-child(even) td { background: #fafafa !important; }
 .print-studio__paper [data-print-numeric] { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }

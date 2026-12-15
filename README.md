@@ -14,6 +14,8 @@ Run the TypeScript-aware lint checks with:
 npm run lint
 ```
 
+Print Studio previews standard A4 documents as separate sheets at the selected orientation. Use Fit to see one full sheet width, then scroll across pages. Payroll slip PDF downloads keep a fixed A4 scale and margins even when a slip needs multiple pages.
+
 ## Authentication
 
 - Run `npx tsx prisma/seed.ts` to create the development `admin` account if it does not exist. Its initial password is `Admin@1234`; change it immediately. Re-running the seed never resets an existing account or password, and the development account is not created by the seed in production.

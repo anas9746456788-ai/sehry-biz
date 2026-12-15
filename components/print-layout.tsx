@@ -80,6 +80,8 @@ export function PrintLayout({
       className={`print-layout print-layout--${format}`}
       data-print-layout
       data-employee-profile={profile ? "" : undefined}
+      dir={ar ? "rtl" : "ltr"}
+      lang={language}
       aria-label={title}
       style={{ backgroundColor: "#FFFFFF", color: "#0B1F3A" }}
     >

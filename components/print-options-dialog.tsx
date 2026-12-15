@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/company-shared";
-import { defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp, type PrintOrientation } from "@/lib/print";
+import { a4Dimensions, defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp, type PrintOrientation } from "@/lib/print";
 import { profileFields, profileSections, profileSelection, type ProfileKey, type ProfileSelection } from "@/lib/employee-profile";
 
 type Option = { label: string; elements: Element[]; selected: boolean };
@@ -77,6 +77,7 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
   const [zoom, setZoom] = useState<"fit" | "75" | "100">("fit");
   const [fitScale, setFitScale] = useState(1);
   const preview = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const target = useRef<Element | null>(null);
   const onClose = useRef<(() => void) | undefined>(undefined);
@@ -123,6 +124,7 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
       .filter((layout) => !layout.closest(".print-studio") && (!target.current || layout === target.current));
     const copies = layouts.map((layout) => layout.cloneNode(true) as HTMLElement);
     layouts.forEach((layout, index) => {
+      if (layout.parentElement?.style.breakBefore === "page") copies[index].style.breakBefore = "column";
       const sourceCanvases = layout.querySelectorAll("canvas");
       copies[index].querySelectorAll("canvas").forEach((canvas, canvasIndex) => {
         const source = sourceCanvases[canvasIndex];
@@ -137,9 +139,26 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
   }, [options, header, summary, signatures, stamp, language]);
 
   useEffect(() => {
+    const flow = preview.current;
+    const sheet = paper.current;
+    if (!options || !flow || !sheet || options.labelSheet || options.idCardSheet) return;
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(flow).columnGap);
+      const count = Math.max(1, Math.round((flow.scrollWidth + gap) / (flow.clientWidth + gap)));
+      sheet.style.setProperty("--paper-count", String(count));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(flow);
+    flow.addEventListener("load", measure, true);
+    void document.fonts.ready.then(() => { if (flow.isConnected) measure(); });
+    return () => { observer.disconnect(); flow.removeEventListener("load", measure, true); };
+  }, [options, header, summary, signatures, stamp, orientation, language]);
+
+  useEffect(() => {
     const element = workspace.current;
     if (!options || !element) return;
-    const update = () => setFitScale(Math.min(1, Math.max(0.25, (element.clientWidth - 48) / ((orientation === "landscape" ? 297 : 210) * 96 / 25.4))));
+    const update = () => setFitScale(Math.min(1, Math.max(0.25, (element.clientWidth - 48) / (a4Dimensions(options.labelSheet || options.idCardSheet ? "portrait" : orientation).width * 96 / 25.4))));
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -201,9 +220,12 @@ export function PrintOptionsDialog({ language }: { language: "en" | "ar" }) {
         </>}
       </div>
       </div>
-      <div ref={workspace} className="print-studio__workspace min-h-0 flex-1 overflow-auto p-6">
-        <div ref={preview} className="print-studio__paper" data-orientation={orientation} dir={ar ? "rtl" : "ltr"}
-          style={{ zoom: zoom === "fit" ? fitScale : Number(zoom) / 100 }} />
+      <div ref={workspace} className="print-studio__workspace min-h-0 min-w-0 flex-1 overflow-auto p-6" dir={ar ? "rtl" : "ltr"}>
+        <div ref={paper} className="print-studio__paper" data-orientation={orientation}
+          data-paginated={!options.labelSheet && !options.idCardSheet ? "" : undefined}
+          style={{ zoom: zoom === "fit" ? fitScale : Number(zoom) / 100 }}>
+          <div ref={preview} className="print-studio__flow" />
+        </div>
       </div>
     </div>
   </div>;

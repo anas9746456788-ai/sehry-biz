@@ -7,18 +7,11 @@ export class ApiError extends Error {
   }
 }
 
-function firstHeaderValue(value: string | null): string | null {
-  if (!value) return null;
-  const first = value.split(",", 1)[0]?.trim();
-  return first || null;
-}
-
 function parseForwardedHeader(value: string | null): { host: string | null; proto: string | null } {
   if (!value) return { host: null, proto: null };
-  const firstElement = value.split(",", 1)[0]?.trim() ?? "";
   let host: string | null = null;
   let proto: string | null = null;
-  for (const parameter of firstElement.split(";")) {
+  for (const parameter of value.split(";")) {
     const match = /^\s*(host|proto)\s*=\s*("?[^"]+"?)\s*$/i.exec(parameter);
     if (!match) continue;
     const cleaned = match[2].replace(/^"|"$/g, "").trim();
@@ -28,17 +21,10 @@ function parseForwardedHeader(value: string | null): { host: string | null; prot
   return { host, proto };
 }
 
-function normalizedOrigin(value: string): { protocol: "http:" | "https:"; host: string } | null {
+function normalizedOrigin(value: string): URL | null {
+  if (!/^https?:\/\/[^/?#\\\s,@]+\/?$/i.test(value)) return null;
   try {
-    const url = new URL(value);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    let host = url.hostname.toLowerCase();
-    if (host.includes(":")) host = `[${host}]`;
-    const port = url.port;
-    if (port && !(url.protocol === "https:" && port === "443") && !(url.protocol === "http:" && port === "80")) {
-      host += `:${port}`;
-    }
-    return { protocol: url.protocol, host };
+    return new URL(value);
   } catch {
     return null;
   }
@@ -50,83 +36,52 @@ function isLoopbackAuthority(host: string): boolean {
     host === "[::1]" || host.startsWith("[::1]:");
 }
 
-function normalizedAuthority(value: string | null): { protocol: string | null; host: string } | null {
-  if (!value) return null;
-  let authority = value.trim().replace(/^"|"$/g, "");
-  let protocol: string | null = null;
-  if (/^https?:\/\//i.test(authority)) {
-    const url = normalizedOrigin(authority);
-    if (!url) return null;
-    protocol = url.protocol;
-    authority = url.host;
-  }
-  if (!authority) return null;
-
-  let host = authority.toLowerCase();
-  host = host.replace(/:\s*$/, "");
-  if (/^https?:\/\//i.test(authority)) {
-    // normalizedOrigin has already stripped default ports.
-  } else {
-    try {
-      const url = new URL(`http://${authority}`);
-      host = url.hostname.toLowerCase();
-      if (host.includes(":")) host = `[${host}]`;
-      const port = url.port;
-      if (port && port !== "80" && port !== "443") host += `:${port}`;
-    } catch {
-      return null;
-    }
-  }
-  return { protocol, host };
-}
-
 export function assertSameOrigin(request: Request): void {
-  const origin = firstHeaderValue(request.headers.get("origin"));
-  if (!origin) return;
-
+  const origin = request.headers.get("origin");
+  if (origin === null) return;
   const originUrl = normalizedOrigin(origin);
-  if (!originUrl) {
-    rejectOrigin(request, origin, "invalid_origin_format");
-    return;
+  if (!originUrl) rejectOrigin(request, origin, "invalid_origin_format");
+
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  if (forwardedHost?.includes(",")) rejectOrigin(request, origin, "ambiguous_forwarded_host");
+
+  const configured = [process.env.APP_ORIGIN, ...(process.env.APP_ALLOWED_ORIGINS ?? "").split(",")]
+    .map((value) => value?.trim()).filter(Boolean);
+  if (configured.length) {
+    const allowed = configured.map((value) => {
+      const url = value && normalizedOrigin(value);
+      if (!url) throw new Error("APP_ORIGIN and APP_ALLOWED_ORIGINS must contain HTTP(S) origins");
+      return url.origin;
+    });
+    if (allowed.includes(originUrl.origin)) return;
+    rejectOrigin(request, origin, "origin_not_configured");
   }
 
-  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host"));
-  const originalHost = firstHeaderValue(request.headers.get("x-original-host"));
-  const forwarded = parseForwardedHeader(request.headers.get("forwarded"));
-  const forwardedProto = firstHeaderValue(request.headers.get("x-forwarded-proto"))?.toLowerCase() ?? forwarded.proto?.toLowerCase() ?? null;
-  const requestProto = new URL(request.url).protocol.replace(":", "");
-
-  const candidates = [forwardedHost, originalHost, forwarded.host, request.headers.get("host")]
-    .map(normalizedAuthority)
-    .filter((value): value is { protocol: string | null; host: string } => value !== null);
-
-  const externalForwardedCandidates = [forwardedHost, originalHost, forwarded.host]
-    .map(normalizedAuthority)
-    .filter((value): value is { protocol: string | null; host: string } => value !== null)
-    .filter((candidate) => !isLoopbackAuthority(candidate.host));
-
-  if (isLoopbackAuthority(originUrl.host) &&
-      (forwardedProto === "https" || forwardedProto === null) &&
-      externalForwardedCandidates.length > 0) {
-    return;
+  const requestUrl = new URL(request.url);
+  if (process.env.NODE_ENV === "production") {
+    const host = request.headers.get("host");
+    if (!isLoopbackAuthority(originUrl.host) && host &&
+        normalizedOrigin(`${requestUrl.protocol}//${host}`)?.origin === originUrl.origin) return;
+    rejectOrigin(request, origin, "origin_mismatch");
   }
 
-  const hostMatches = candidates.some((candidate) => candidate.host === originUrl.host);
-  if (!hostMatches) {
-    rejectOrigin(request, origin, "host_mismatch");
-    return;
-  }
+  const originalHost = request.headers.get("x-original-host");
+  const forwardedHeader = request.headers.get("forwarded");
+  if (originalHost?.includes(",") || forwardedHeader?.includes(",")) rejectOrigin(request, origin, "ambiguous_forwarded_host");
+  const forwarded = parseForwardedHeader(forwardedHeader);
+  const proxyHost = forwardedHost ?? originalHost ?? forwarded.host;
+  const host = proxyHost ?? request.headers.get("host");
+  const proxyProto = (request.headers.get("x-forwarded-proto") ?? forwarded.proto)?.toLowerCase();
+  if (proxyProto && proxyProto !== "http" && proxyProto !== "https") rejectOrigin(request, origin, "invalid_forwarded_proto");
+  const authority = host && normalizedOrigin(`${originUrl.protocol}//${host}`);
+  if (!authority) rejectOrigin(request, origin, "invalid_authority");
 
-  if (originUrl.protocol === "https:") {
-    if (forwardedProto === "http" || forwardedProto === "https" || forwardedProto === null) return;
-    rejectOrigin(request, origin, "invalid_forwarded_proto");
-    return;
-  }
+  if (proxyHost && isLoopbackAuthority(originUrl.host) && !isLoopbackAuthority(authority.host) && proxyProto !== "http") return;
+  const effectiveProto = proxyProto ? `${proxyProto}:` : requestUrl.protocol;
+  if (authority.origin === originUrl.origin &&
+      (originUrl.protocol === effectiveProto || (proxyHost && originUrl.protocol === "https:"))) return;
 
-  const effectiveProto = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : requestProto;
-  if (originUrl.protocol === "http:" && effectiveProto === "http") return;
-
-  rejectOrigin(request, origin, "proto_mismatch");
+  rejectOrigin(request, origin, "origin_mismatch");
 }
 
 function rejectOrigin(request: Request, origin: string, reason: string): never {

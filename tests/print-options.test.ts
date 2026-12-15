@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { exportToPdf } from "../lib/exports";
+import { payrollPageSlices } from "../lib/payroll-pdf";
 import { defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp } from "../lib/print";
 
 test("A4 orientation defaults to landscape only for wide reports", () => {
@@ -17,6 +18,18 @@ test("print timestamps use the Riyadh calendar date", () => {
   const instant = new Date("2025-01-01T22:30:00Z");
   assert.equal(printTimestamp("en", instant), "2 Jan 2025, 01:30");
   assert.match(printTimestamp("ar", instant), /٢٠٢٥/);
+});
+
+test("payroll pagination preserves scale and moves a row that crosses the page boundary", () => {
+  assert.deepEqual([...payrollPageSlices(250, 100, [{ top: 85, bottom: 106 }, { top: 177, bottom: 190 }])], [
+    { top: 0, height: 85 }, { top: 85, height: 92 }, { top: 177, height: 73 },
+  ]);
+});
+
+test("a row taller than one page still progresses and exact page fits do not create blank pages", () => {
+  assert.deepEqual([...payrollPageSlices(200, 100, [{ top: 0, bottom: 200 }])], [
+    { top: 0, height: 100 }, { top: 100, height: 100 },
+  ]);
 });
 
 test("printing requests options and reports unavailable print controls", () => {

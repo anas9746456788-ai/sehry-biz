@@ -64,6 +64,8 @@ The separate legacy `tests/payroll-preview-api.test.ts` flow also performs succe
 
    The build targets `linux/arm64`; `migrate` deploys only checked-in Prisma migrations and `seed` applies the idempotent base data before `app` starts. Production seed mode never creates the development `Admin@1234` account. The app listens only on the private Compose networks. Caddy obtains and renews HTTPS certificates for `APP_DOMAIN`.
 
+   Compose sets the application's `APP_ORIGIN` to `https://APP_DOMAIN`. For other reverse proxies or Dev Tunnels, configure `APP_ORIGIN` as the public HTTP(S) origin (scheme, hostname and optional port, no path), and use `APP_ALLOWED_ORIGINS` for any additional comma-separated origins. When configured, only those origins are accepted. Production does not use forwarded headers to authorize an origin and has no implicit loopback bypass. In development without configured origins the host precedence is `X-Forwarded-Host`, `X-Original-Host`, `Forwarded`, then `Host`; a proxy must send a single host, not a chain.
+
 4. Bootstrap the first production admin without the development password. Load a unique username, full name, and a 14+ character password into the shell environment, then run:
 
    ```sh

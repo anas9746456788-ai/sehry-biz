@@ -23,7 +23,7 @@ test("forwarded devtunnel HTTPS host and proto validate against public Origin", 
   assert.doesNotThrow(() => assertSameOrigin(request));
 });
 
-test("forwarded header lists use the first public host and proto", () => {
+test("spoofed forwarded host lists are rejected even when the first host matches", () => {
   const request = new Request("http://internal:3000/api/auth/login", {
     method: "POST",
     headers: {
@@ -33,7 +33,7 @@ test("forwarded header lists use the first public host and proto", () => {
       "x-forwarded-proto": "https, http",
     },
   });
-  assert.doesNotThrow(() => assertSameOrigin(request));
+  assert.throws(() => assertSameOrigin(request), { status: 403, code: "INVALID_ORIGIN" });
 });
 
 test("x-original-host is accepted for a forwarded HTTPS Origin", () => {
@@ -96,16 +96,18 @@ test("Dev Tunnels HTTPS Origin remains accepted when forwarded proto says HTTP",
   assert.doesNotThrow(() => assertSameOrigin(request));
 });
 
-test("comma-separated forwarded host and proto use first values", () => {
+test("a secondary proxy host or Host cannot override the selected forwarded host", () => {
   const request = new Request("http://internal:3000/api/auth/login", {
     method: "POST",
     headers: {
       origin: "https://public.example",
-      "x-forwarded-host": "public.example, edge.internal",
-      "x-forwarded-proto": "https, http",
+      host: "public.example",
+      "x-forwarded-host": "proxy.example",
+      "x-original-host": "public.example",
+      "x-forwarded-proto": "https",
     },
   });
-  assert.doesNotThrow(() => assertSameOrigin(request));
+  assert.throws(() => assertSameOrigin(request), { status: 403, code: "INVALID_ORIGIN" });
 });
 
 test("loopback Origin with public Dev Tunnels forwarded host and HTTPS is accepted", () => {
@@ -119,6 +121,34 @@ test("loopback Origin with public Dev Tunnels forwarded host and HTTPS is accept
     },
   });
   assert.doesNotThrow(() => assertSameOrigin(request));
+});
+
+test("production rejects loopback and spoofed proxy origins but accepts configured HTTPS origins", () => {
+  const { NODE_ENV, APP_ORIGIN, APP_ALLOWED_ORIGINS } = process.env;
+  const request = (origin: string, host = "localhost:3000") => new Request("http://localhost:3000/api/auth/login", {
+    method: "POST",
+    headers: { origin, host, "x-forwarded-host": "public.example", "x-forwarded-proto": "https" },
+  });
+  try {
+    Reflect.set(process.env, "NODE_ENV", "production");
+    delete process.env.APP_ORIGIN;
+    delete process.env.APP_ALLOWED_ORIGINS;
+    assert.throws(() => assertSameOrigin(request("http://localhost:3000")), { status: 403, code: "INVALID_ORIGIN" });
+    assert.throws(() => assertSameOrigin(request("https://public.example")), { status: 403, code: "INVALID_ORIGIN" });
+    process.env.APP_ORIGIN = "https://public.example:443";
+    process.env.APP_ALLOWED_ORIGINS = "https://public.devtunnels.ms";
+    assert.doesNotThrow(() => assertSameOrigin(request("https://public.example")));
+    assert.doesNotThrow(() => assertSameOrigin(request("https://public.devtunnels.ms")));
+    assert.throws(() => assertSameOrigin(request("http://localhost:3000")), { status: 403, code: "INVALID_ORIGIN" });
+    assert.throws(() => assertSameOrigin(request("http://public.example")), { status: 403, code: "INVALID_ORIGIN" });
+    process.env.APP_ALLOWED_ORIGINS = "http://localhost:3000";
+    assert.doesNotThrow(() => assertSameOrigin(request("http://localhost:3000")));
+  } finally {
+    for (const [key, value] of Object.entries({ NODE_ENV, APP_ORIGIN, APP_ALLOWED_ORIGINS })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test("mismatched cross-site Origin remains rejected", () => {

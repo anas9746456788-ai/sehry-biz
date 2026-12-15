@@ -222,7 +222,7 @@ export function PayrollPage() {
     if (!detail || detail.salarySlips.length === 0) return;
     setBusy(true); setError("");
     try {
-      const [{ jsPDF }, { capturePayrollSlip, addPayrollPdfPage, downloadPayrollBlob }] = await Promise.all([
+      const [{ jsPDF }, { capturePayrollSlip, addPayrollPdfPages, downloadPayrollBlob }] = await Promise.all([
         import("jspdf"), import("@/lib/payroll-pdf"),
       ]);
       const zip = format === "zip" ? new (await import("jszip")).default() : null;
@@ -232,9 +232,9 @@ export function PayrollPage() {
         flushSync(() => { setPdfRendering(true); setPrintSelection(slip.id); setPdfProgress(`${index + 1} / ${detail.salarySlips.length}`); });
         const element = document.querySelector<HTMLElement>("[data-payroll-pdf-capture] [data-print-layout]");
         if (!element) throw new Error("Salary slip is unavailable");
-        const canvas = await capturePayrollSlip(element, language);
+        const capture = await capturePayrollSlip(element, language);
         const pdf = merged ?? new jsPDF({ format: "a4", unit: "mm", orientation: "portrait" });
-        addPayrollPdfPage(pdf, canvas, merged ? index === 0 : true);
+        addPayrollPdfPages(pdf, capture, merged ? index === 0 : true);
         if (zip) zip.file(`${slip.employee.empCode.replace(/[^A-Za-z0-9_-]/g, "_")}-${slip.id}.pdf`, pdf.output("blob"));
       }
       if (zip) downloadPayrollBlob(await zip.generateAsync({ type: "blob" }), `salary-slips-${detail.payMonth.slice(0, 7)}.zip`);
