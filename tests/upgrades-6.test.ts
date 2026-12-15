@@ -3,7 +3,23 @@ import test from "node:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Prisma } from "@prisma/client";
-import { approvalTransition, parsePendingPaymentAllocations, paymentApprovalSummary } from "../lib/approvals";
+import { approvalTransition, assertApprovalStatus, parsePendingPaymentAllocations, paymentApprovalSummary } from "../lib/approvals";
+import { fiscalPeriodLockKey } from "../lib/fiscal-period";
+
+test("re-verified approval status rejects already-decided requests with 409",()=>{
+  assert.doesNotThrow(()=>assertApprovalStatus("PENDING_ADMIN",["PENDING_ACCOUNTANT","PENDING_ADMIN"]));
+  for(const [status,code] of [["APPROVED","DOUBLE_APPROVAL"],["REJECTED","DOUBLE_APPROVAL"],["CANCELLED","DOUBLE_APPROVAL"],["PENDING_ADMIN","INVALID_APPROVAL_TRANSITION"]] as const){
+    assert.throws(()=>assertApprovalStatus(status,["PENDING_ACCOUNTANT"]),(error)=>error instanceof Error && "status" in error && error.status===409 && "code" in error && error.code===code);
+  }
+});
+
+test("fiscal period lock key is shared by every date in the same company month",()=>{
+  const company=BigInt(7);
+  const key=fiscalPeriodLockKey(company,new Date("2026-12-01T00:00:00Z"));
+  assert.equal(fiscalPeriodLockKey(company,new Date("2026-12-31T00:00:00Z")),key);
+  assert.notEqual(fiscalPeriodLockKey(company,new Date("2027-01-01T00:00:00Z")),key);
+  assert.notEqual(fiscalPeriodLockKey(BigInt(8),new Date("2026-12-15T00:00:00Z")),key);
+});
 
 test("Approval state-machine transitions enforce role boundaries",()=>{
   assert.equal(approvalTransition("PENDING_ACCOUNTANT","ENDORSE","ACCOUNTANT"),"PENDING_ADMIN");

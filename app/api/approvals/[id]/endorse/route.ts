@@ -1,6 +1,6 @@
 import { ApiError, apiError, assertSameOrigin } from "@/lib/api";
 import { assertCompanyAccess, parseId, requireFinanceAccess } from "@/lib/auth";
-import { approvalTransition } from "@/lib/approvals";
+import { approvalTransition, lockApprovalRequest } from "@/lib/approvals";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -14,8 +14,7 @@ export async function POST(request: Request, context:{params:Promise<{id:string}
     const body=await request.json().catch(()=>({}));
     const comment=body && typeof body==="object" && typeof (body as Record<string,unknown>).comment==="string" ? (body as Record<string,string>).comment.slice(0,500) : null;
     const row=await prisma.$transaction(async(tx)=>{
-      const request=await tx.approvalRequest.findUnique({where:{id}});
-      if(!request)throw new ApiError(404,"NOT_FOUND");
+      const request=await lockApprovalRequest(tx,id);
       assertCompanyAccess(user,request.companyId);
       if(request.status!=="PENDING_ACCOUNTANT")throw new ApiError(409,"INVALID_APPROVAL_TRANSITION");
       const status=approvalTransition(request.status,"ENDORSE","ACCOUNTANT");

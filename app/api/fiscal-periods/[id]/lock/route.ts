@@ -1,5 +1,6 @@
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
 import { parseId, requireAdmin } from "@/lib/auth";
+import { lockFiscalPeriodForChange } from "@/lib/fiscal-period";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -14,8 +15,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       typeof (body as Record<string, unknown>).lockNote === "string"
       ? (body as Record<string, unknown>).lockNote as string : "";
     const row = await prisma.$transaction(async (tx) => {
-      const period = await tx.fiscalPeriod.findUnique({ where: { id } });
-      if (!period) throw new ApiError(404, "NOT_FOUND");
+      const period = await lockFiscalPeriodForChange(tx, id);
       if (period.status === "LOCKED") throw new ApiError(409, "PERIOD_ALREADY_LOCKED");
       const monthEnd = new Date(period.endDate); monthEnd.setUTCDate(monthEnd.getUTCDate() + 1);
       const [openSales, submittedDeposits, draftPayroll, draftRecon] = await Promise.all([

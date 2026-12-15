@@ -1,5 +1,6 @@
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
 import { assertCompanyAccess, parseId, requireFinanceAccess } from "@/lib/auth";
+import { assertApprovalStatus, lockApprovalRequest } from "@/lib/approvals";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -14,10 +15,9 @@ export async function POST(request: Request, context:{params:Promise<{id:string}
     const reason=(body as Record<string,unknown>).rejectionReason;
     if(typeof reason!=="string"||!reason.trim()||reason.trim().length>500)throw new ApiError(400,"REJECTION_REASON_REQUIRED");
     const row=await prisma.$transaction(async(tx)=>{
-      const request=await tx.approvalRequest.findUnique({where:{id}});
-      if(!request)throw new ApiError(404,"NOT_FOUND");
+      const request=await lockApprovalRequest(tx,id);
       assertCompanyAccess(user,request.companyId);
-      if(request.status==="APPROVED"||request.status==="REJECTED"||request.status==="CANCELLED")throw new ApiError(409,"DOUBLE_APPROVAL");
+      assertApprovalStatus(request.status,["PENDING_ACCOUNTANT","PENDING_ADMIN"]);
       const action=user.role==="FULL_ACCESS_ADMIN"?"REJECTED":"REJECTED";
       const updated=await tx.approvalRequest.update({where:{id},data:{
         status:"REJECTED",rejectionReason:reason.trim(), ...(user.role==="FULL_ACCESS_ADMIN"?{adminDecidedById:BigInt(user.id),adminDecidedAt:new Date()}:{accountantReviewedById:BigInt(user.id),accountantReviewedAt:new Date()}),

@@ -91,6 +91,20 @@ export function approvalTransition(status: ApprovalRequestStatus, action: "ENDOR
   throw new ApiError(409, "INVALID_APPROVAL_TRANSITION");
 }
 
+// Row lock held until commit serializes concurrent decisions; callers must re-check status after it.
+export async function lockApprovalRequest(tx: Prisma.TransactionClient, id: bigint) {
+  await tx.$queryRaw`SELECT id FROM approval_requests WHERE id = ${id} FOR UPDATE`;
+  const request = await tx.approvalRequest.findUnique({ where: { id } });
+  if (!request) throw new ApiError(404, "NOT_FOUND");
+  return request;
+}
+
+export function assertApprovalStatus(status: ApprovalRequestStatus, allowed: readonly ApprovalRequestStatus[]) {
+  if (allowed.includes(status)) return;
+  if (status === "APPROVED" || status === "REJECTED" || status === "CANCELLED") throw new ApiError(409, "DOUBLE_APPROVAL");
+  throw new ApiError(409, "INVALID_APPROVAL_TRANSITION");
+}
+
 export async function resolveApprovalSubmission(
   tx: Prisma.TransactionClient,
   input: ApprovalSubmission,

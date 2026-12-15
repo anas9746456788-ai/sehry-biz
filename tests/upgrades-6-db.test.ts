@@ -1,14 +1,101 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { resolveApprovalSubmission, approvalTransition, parsePendingPaymentAllocations, applyPendingPaymentAllocations } from "../lib/approvals";
-import { assertPeriodOpen } from "../lib/fiscal-period";
+import { apiError } from "../lib/api";
+import { resolveApprovalSubmission, approvalTransition, parsePendingPaymentAllocations, applyPendingPaymentAllocations, assertApprovalStatus, lockApprovalRequest } from "../lib/approvals";
+import { assertPeriodOpen, lockFiscalPeriodForChange } from "../lib/fiscal-period";
 import { postExpense } from "../lib/accounting";
 
 class Rollback extends Error {}
+
+const statusOf = (reason: unknown) => apiError(reason).status;
+
+test("concurrent approval decisions leave one winner and a 409 loser", { skip: !process.env.UPGRADE6_DB_TEST }, async () => {
+  const [company, user] = await Promise.all([prisma.company.findFirstOrThrow({ orderBy: { companySlot: "asc" } }), prisma.user.findFirstOrThrow({ orderBy: { id: "asc" } })]);
+  for (const isolationLevel of [undefined, Prisma.TransactionIsolationLevel.Serializable]) {
+    const request = await prisma.approvalRequest.create({ data: { companyId: company.id, module: "EXPENSE", recordId: BigInt(0), amount: "1",
+      summaryText: "Batch 2A concurrency test", requestedById: user.id, status: "PENDING_ADMIN" } });
+    try {
+      let signalLocked!: () => void;
+      const winnerLocked = new Promise<void>((resolve) => { signalLocked = resolve; });
+      const decide = (status: "APPROVED" | "REJECTED", hold: boolean) => prisma.$transaction(async (tx) => {
+        const row = await lockApprovalRequest(tx, request.id);
+        assertApprovalStatus(row.status, ["PENDING_ACCOUNTANT", "PENDING_ADMIN"]);
+        if (hold) { signalLocked(); await sleep(300); }
+        return tx.approvalRequest.update({ where: { id: request.id }, data: { status } });
+      }, { isolationLevel, timeout: 10000 });
+      const winner = decide("APPROVED", true);
+      await winnerLocked;
+      const [won, lost] = await Promise.allSettled([winner, decide("REJECTED", false)]);
+      assert.equal(won.status, "fulfilled");
+      assert.equal(lost.status, "rejected");
+      assert.equal(statusOf((lost as PromiseRejectedResult).reason), 409);
+      assert.equal((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: request.id } })).status, "APPROVED");
+    } finally {
+      await prisma.approvalRequest.deleteMany({ where: { id: request.id } });
+    }
+  }
+});
+
+test("fiscal period locking and posting serialize on the company-month lock", { skip: !process.env.UPGRADE6_DB_TEST }, async () => {
+  const company = await prisma.company.findFirstOrThrow({ orderBy: { companySlot: "asc" } });
+  let start: Date | undefined;
+  for (let month = 0; month < 12 && !start; month++) {
+    const candidate = new Date(Date.UTC(2099, month, 1));
+    const end = new Date(Date.UTC(2099, month + 1, 0));
+    if (!await prisma.fiscalPeriod.findFirst({ where: { companyId: company.id, startDate: { lte: end }, endDate: { gte: candidate } } })) start = candidate;
+  }
+  assert.ok(start, "no free 2099 fiscal month for the concurrency fixture");
+  const postingDate = new Date(start.getTime() + 14 * 86400000);
+  const period = await prisma.fiscalPeriod.create({ data: { companyId: company.id, name: start.toISOString().slice(0, 7), startDate: start,
+    endDate: new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)) } });
+  try {
+    let signalLocked!: () => void;
+    let held = new Promise<void>((resolve) => { signalLocked = resolve; });
+    const closing = prisma.$transaction(async (tx) => {
+      const locked = await lockFiscalPeriodForChange(tx, period.id);
+      assert.equal(locked.status, "OPEN");
+      await tx.fiscalPeriod.update({ where: { id: period.id }, data: { status: "LOCKED", lockedAt: new Date() } });
+      signalLocked();
+      await sleep(300);
+    }, { timeout: 10000 });
+    await held;
+    const [closed, readCommitted, snapshot] = await Promise.allSettled([closing,
+      prisma.$transaction((tx) => assertPeriodOpen(tx, company.id, postingDate), { timeout: 10000 }),
+      prisma.$transaction(async (tx) => { await tx.$queryRaw`SELECT 1`; return assertPeriodOpen(tx, company.id, postingDate); },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 10000 })]);
+    assert.equal(closed.status, "fulfilled");
+    for (const posting of [readCommitted, snapshot]) {
+      assert.equal(posting.status, "rejected");
+      assert.equal(statusOf((posting as PromiseRejectedResult).reason), 409);
+    }
+
+    await prisma.fiscalPeriod.update({ where: { id: period.id }, data: { status: "OPEN" } });
+    held = new Promise<void>((resolve) => { signalLocked = resolve; });
+    let postingFinishedAt = 0, lockAcquiredAt = 0;
+    const posting = assert.rejects(prisma.$transaction(async (tx) => {
+      await assertPeriodOpen(tx, company.id, postingDate);
+      signalLocked();
+      await sleep(300);
+      postingFinishedAt = performance.now();
+      throw new Rollback();
+    }, { timeout: 10000 }), Rollback);
+    await held;
+    await assert.rejects(prisma.$transaction(async (tx) => {
+      await lockFiscalPeriodForChange(tx, period.id);
+      lockAcquiredAt = performance.now();
+      throw new Rollback();
+    }, { timeout: 10000 }), Rollback);
+    await posting;
+    assert.ok(lockAcquiredAt >= postingFinishedAt, "period lock must wait for the in-flight posting");
+  } finally {
+    await prisma.fiscalPeriod.deleteMany({ where: { id: period.id } });
+  }
+});
 
 test("malformed pending payment approval fails without posting", { skip: !process.env.UPGRADE6_API_TEST_URL }, async () => {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 10);

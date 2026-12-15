@@ -5,7 +5,7 @@ import { assertPeriodOpen } from "@/lib/fiscal-period";
 import { postBill, postExpense, postPartyPayment } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
-import { applyPendingPaymentAllocations } from "@/lib/approvals";
+import { applyPendingPaymentAllocations, assertApprovalStatus, lockApprovalRequest } from "@/lib/approvals";
 
 export async function POST(request: Request, context:{params:Promise<{id:string}>}) {
   try {
@@ -14,11 +14,9 @@ export async function POST(request: Request, context:{params:Promise<{id:string}
     const id=parseId((await context.params).id);
     if(!id)throw new ApiError(404,"NOT_FOUND");
     const row=await prisma.$transaction(async(tx)=>{
-      const request=await tx.approvalRequest.findUnique({where:{id}});
-      if(!request)throw new ApiError(404,"NOT_FOUND");
+      const request=await lockApprovalRequest(tx,id);
       assertCompanyAccess(user,request.companyId);
-      if(request.status==="APPROVED"||request.status==="REJECTED"||request.status==="CANCELLED")throw new ApiError(409,"DOUBLE_APPROVAL");
-      if(request.status!== "PENDING_ACCOUNTANT" && request.status!== "PENDING_ADMIN")throw new ApiError(409,"INVALID_APPROVAL_TRANSITION");
+      assertApprovalStatus(request.status,["PENDING_ACCOUNTANT","PENDING_ADMIN"]);
 
       let transactionDate:Date;
       if(request.module==="EXPENSE"){
