@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { assertCompanyAccess, parseId, requireFinanceAccess } from "@/lib/auth";
+import { parseId, requireFinanceAccess } from "@/lib/auth";
+import { lockDraftReconciliation, refreshReconciliationTotals } from "@/lib/bank-reconciliation-books";
 import { assertPeriodOpen } from "@/lib/fiscal-period";
 import { postJournal } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
@@ -21,13 +22,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const amount = new Prisma.Decimal(b.amount);
     if (!amount.isFinite() || amount.lte(0) || !amount.equals(amount.toDecimalPlaces(2))) throw new ApiError(400,"INVALID_AMOUNT");
     const row = await prisma.$transaction(async (tx) => {
-      const recon = await tx.bankReconciliation.findUnique({ where:{ id }, include:{ bankAccount:true } });
-      if (!recon) throw new ApiError(404,"NOT_FOUND");
-      assertCompanyAccess(user,recon.companyId);
-      if (recon.status !== "DRAFT") throw new ApiError(409,"RECON_LOCKED");
+      const recon = await lockDraftReconciliation(tx,id,user);
       await assertPeriodOpen(tx,recon.companyId,recon.statementToDate);
-      const line = await tx.bankStatementLine.findUnique({ where:{ id:lineId } });
-      if (!line || line.reconciliationId !== id) throw new ApiError(404,"NOT_FOUND");
+      const line = recon.lines.find((item) => item.id === lineId);
+      if (!line) throw new ApiError(404,"NOT_FOUND");
       if (line.matchStatus !== "UNMATCHED") throw new ApiError(409,"LINE_ALREADY_MATCHED");
       if (!line.debitAmount.isZero() || !line.creditAmount.isZero()) throw new ApiError(400,"LINE_NOT_EMPTY");
       const bankAccountId = recon.bankAccount.glAccountId;
@@ -47,10 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         ],
       });
       await tx.bankStatementLine.update({ where:{ id:lineId }, data:{ matchedJournalLineId:journal.id.toString() } });
-      const reconLive=await tx.bankReconciliation.findUniqueOrThrow({where:{id},include:{lines:true}});
-      const matchedNet=reconLive.lines.filter((item)=>item.matchStatus!=="UNMATCHED").reduce((sum,item)=>sum.plus(item.creditAmount).minus(item.debitAmount),new Prisma.Decimal(0));
-      const cleared=reconLive.statementOpeningBalance.plus(matchedNet);
-      await tx.bankReconciliation.update({where:{id},data:{bookClosingBalance:cleared,differenceAmount:reconLive.statementClosingBalance.minus(cleared)}});
+      await refreshReconciliationTotals(tx,id);
       await tx.auditLog.create({ data:{ userId:BigInt(user.id), tableName:"bank_statement_lines", recordId:lineId,
         action:"BANK_FEE_ADJUST", newValuesJson:{ amount:amount.toFixed(2), journalId:journal.id.toString() } } });
       return adjusted;

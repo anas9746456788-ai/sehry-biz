@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { ApiError, apiError, assertSameOrigin, readJson } from "@/lib/api";
-import { assertCompanyAccess, parseId, requireFinanceAccess } from "@/lib/auth";
+import { parseId, requireFinanceAccess } from "@/lib/auth";
 import { parseCsvStatement } from "@/lib/bank-reconciliation";
+import { lockDraftReconciliation } from "@/lib/bank-reconciliation-books";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { assertPeriodOpen } from "@/lib/fiscal-period";
@@ -56,11 +57,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
     }
     const recon = await prisma.$transaction(async (tx) => {
-      const source = await tx.bankReconciliation.findUnique({ where: { id }, select: { id:true, companyId:true, status:true, statementFromDate:true, statementToDate:true } });
-      if (!source) throw new ApiError(404, "NOT_FOUND");
-      assertCompanyAccess(user, source.companyId);
+      const source = await lockDraftReconciliation(tx, id, user);
       await assertPeriodOpen(tx, source.companyId, source.statementToDate);
-      if (source.status !== "DRAFT") throw new ApiError(409, "RECON_LOCKED");
       for (const row of rows) {
         if (row.txnDate < source.statementFromDate || row.txnDate > source.statementToDate) throw new ApiError(400, "LINE_DATE_OUTSIDE");
       }
