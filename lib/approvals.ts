@@ -1,6 +1,6 @@
 import { Prisma, type ApprovalModule, type ApprovalRequestStatus } from "@prisma/client";
 import { ApiError } from "@/lib/api";
-import { billStatus, parseMoney } from "@/lib/ap-ar";
+import { billStatus, lockCreditInvoiceRow, parseMoney } from "@/lib/ap-ar";
 
 export type PendingPaymentAllocation = { billId?: string; creditInvoiceId?: string; allocatedAmount: string };
 
@@ -58,6 +58,7 @@ export async function applyPendingPaymentAllocations(
       await tx.purchaseBill.update({ where: { id: billId }, data: { paidAmount: paid, balanceDue: bill.totalAmount.minus(paid), paymentStatus: billStatus(paid, bill.totalAmount) } });
     } else if (item.creditInvoiceId) {
       const invoiceId = BigInt(item.creditInvoiceId);
+      await lockCreditInvoiceRow(tx, invoiceId);
       const invoice = await tx.creditInvoice.findUnique({ where: { id: invoiceId }, select: { id: true, companyId: true, creditCustomerId: true, totalAmount: true, paidAmount: true, status: true } });
       if (!invoice || invoice.companyId !== request.companyId || invoice.creditCustomerId !== payment.creditCustomerId) throw new ApiError(403, "ACCESS_DENIED");
       if (invoice.status === "DRAFT" || invoice.status === "VOID") throw new ApiError(409, "INVOICE_NOT_POSTED");

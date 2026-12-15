@@ -188,19 +188,31 @@ test("payroll preview and draft are admin-only, scoped and do not deduct advance
       assert.equal(batchSlips.length, 500);
       assert.equal((await call(`/api/payroll/${batchResult.id}/approve`, "POST", admin.cookie, { confirmDeductions: true })).status, 200);
     } finally {
+      // Approved payroll runs, their salary slips and GL journals are immutable by design (payroll_runs_approved_guard /
+      // salary_slips_approved_guard), so they are never deleted here. Rows they still reference (employees, shop, company,
+      // users) may then fail FK deletion; that is expected and only logged, which is why this test needs a disposable DB.
+      const approvedRuns = new Set((await prisma.payrollRun.findMany({ where: { id: { in: ids.runs }, status: "APPROVED" },
+        select: { id: true } })).map((run) => run.id));
+      const draftRuns = ids.runs.filter((id) => !approvedRuns.has(id));
+      const cleanup = async (label: string, step: () => Promise<unknown>) => {
+        try { await step(); } catch (error) {
+          if (!approvedRuns.size) throw error;
+          console.warn(`payroll test cleanup kept ${label} (referenced by approved payroll): ${error instanceof Error ? error.message.split("\n").pop() : error}`);
+        }
+      };
       await prisma.auditLog.deleteMany({ where: { OR: [
         { tableName: "payroll_runs", recordId: { in: ids.runs } },
         { tableName: "salary_slips", recordId: { in: ids.slips } },
         { tableName: "salary_advances", recordId: { in: ids.advances } },
       ] } });
-      await prisma.salarySlip.deleteMany({ where: { payrollRunId: { in: ids.runs } } });
-      await prisma.payrollRun.deleteMany({ where: { id: { in: ids.runs } } });
-      await prisma.employeeLeave.deleteMany({ where: { id: { in: ids.leaves } } });
-      await prisma.salaryAdvance.deleteMany({ where: { id: { in: ids.advances } } });
-      await prisma.employee.deleteMany({ where: { id: { in: ids.employees } } });
-      await prisma.bank.deleteMany({ where: { id: { in: ids.banks } } });
-      await prisma.shop.deleteMany({ where: { id: { in: ids.shops } } });
-      await prisma.company.deleteMany({ where: { id: { in: ids.companies } } });
-      await prisma.user.deleteMany({ where: { id: { in: ids.users } } });
+      await prisma.salarySlip.deleteMany({ where: { payrollRunId: { in: draftRuns } } });
+      await prisma.payrollRun.deleteMany({ where: { id: { in: draftRuns } } });
+      await cleanup("leaves", () => prisma.employeeLeave.deleteMany({ where: { id: { in: ids.leaves } } }));
+      await cleanup("advances", () => prisma.salaryAdvance.deleteMany({ where: { id: { in: ids.advances } } }));
+      await cleanup("employees", () => prisma.employee.deleteMany({ where: { id: { in: ids.employees } } }));
+      await cleanup("banks", () => prisma.bank.deleteMany({ where: { id: { in: ids.banks } } }));
+      await cleanup("shops", () => prisma.shop.deleteMany({ where: { id: { in: ids.shops } } }));
+      await cleanup("companies", () => prisma.company.deleteMany({ where: { id: { in: ids.companies } } }));
+      await cleanup("users", () => prisma.user.deleteMany({ where: { id: { in: ids.users } } }));
     }
   });

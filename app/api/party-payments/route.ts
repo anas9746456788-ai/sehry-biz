@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Prisma } from "@prisma/client";
 import { ApiError, assertSameOrigin, readJson, apiError } from "@/lib/api";
 import { assertCompanyAccess, assertShopAccess, companyScopeWhere, requireFinanceAccess } from "@/lib/auth";
-import { billStatus, parseMoney, validateAllocation } from "@/lib/ap-ar";
+import { billStatus, lockCreditInvoiceRow, parseMoney, validateAllocation } from "@/lib/ap-ar";
 import { postPartyPayment } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
@@ -109,6 +109,7 @@ export async function POST(request: Request) {
         } else {
           if (typeof item.creditInvoiceId !== "string") throw new ApiError(400, "INVALID_ALLOCATION");
           const invoiceId = BigInt(item.creditInvoiceId);
+          await lockCreditInvoiceRow(tx, invoiceId);
           const invoice = await tx.creditInvoice.findUnique({ where: { id: invoiceId }, select: { id: true, companyId: true, creditCustomerId: true, totalAmount: true, paidAmount: true, status: true } });
           if (!invoice || invoice.companyId !== companyId || invoice.creditCustomerId !== customerId) throw new ApiError(403, "ACCESS_DENIED");
           if (invoice.status === "DRAFT" || invoice.status === "VOID") throw new ApiError(409, "INVOICE_NOT_POSTED");

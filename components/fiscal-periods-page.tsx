@@ -21,7 +21,7 @@ export function FiscalPeriodsPage(){
   const [start,setStart]=useState("");
   const [end,setEnd]=useState("");
   const [reason,setReason]=useState("");
-  const [readiness,setReadiness]=useState<Record<string,{openSales:number;submittedDeposits:number;draftPayroll:number;draftRecon:number;ready:boolean}>>({});
+  const [readiness,setReadiness]=useState<Record<string,{openSales:number;submittedDeposits:number;draftPayroll:number;draftRecon:number;pendingApprovals:number;ready:boolean}>>({});
   const [companies,setCompanies]=useState<Company[]>([]);
   const [error,setError]=useState("");
 
@@ -34,7 +34,7 @@ export function FiscalPeriodsPage(){
       const response=await fetch(`/api/fiscal-periods${params}`,{cache:"no-store"});
       if(!response.ok)throw new Error("LOAD_FAILED");
       const rows=await response.json() as Period[];setPeriods(rows);
-      const readinessValues: Record<string,{openSales:number;submittedDeposits:number;draftPayroll:number;draftRecon:number;ready:boolean}>={}
+      const readinessValues: Record<string,{openSales:number;submittedDeposits:number;draftPayroll:number;draftRecon:number;pendingApprovals:number;ready:boolean}>={}
       for(const period of rows){
         const r=await fetch(`/api/fiscal-periods/${period.id}/readiness`,{cache:"no-store"});
         if(r.ok) readinessValues[period.id]=await r.json();
@@ -89,7 +89,7 @@ export function FiscalPeriodsPage(){
       <tbody>{periods.map((period)=>{
         const ready=readiness[period.id];
         return <tr key={period.id}><td className="border p-2">{ar?period.company.nameAr:period.company.nameEn}</td><td className="border p-2">{period.name}</td><td className="border p-2">{period.startDate.slice(0,10)}</td><td className="border p-2">{period.endDate.slice(0,10)}</td><td className="border p-2">{period.status==="LOCKED"?t("Locked","مقفل"):t("Open","مفتوح")}</td><td className="border p-2">
-          {ready?<div className="space-y-1 tabular-nums"><span>{t("Open sales","المبيعات المفتوحة")}: {ready.openSales}</span> · <span>{t("Deposits to verify","الإيداعات للمراجعة")}: {ready.submittedDeposits}</span> · <span>{t("Draft payroll","الرواتب المسودة")}: {ready.draftPayroll}</span> · <span>{t("Draft reconciliations","التسويات المسودة")}: {ready.draftRecon}</span></div>:t("Loading","جارٍ التحميل")}
+          {ready?<div className="space-y-1 tabular-nums"><span>{t("Open sales","المبيعات المفتوحة")}: {ready.openSales}</span> · <span>{t("Deposits to verify","الإيداعات للمراجعة")}: {ready.submittedDeposits}</span> · <span>{t("Draft payroll","الرواتب المسودة")}: {ready.draftPayroll}</span> · <span>{t("Draft reconciliations","التسويات المسودة")}: {ready.draftRecon}</span> · <span>{t("Pending approvals","الموافقات المعلقة")}: {ready.pendingApprovals}</span></div>:t("Loading","جارٍ التحميل")}
         </td></tr>;
       })}</tbody></table></div>
     </PrintLayout>

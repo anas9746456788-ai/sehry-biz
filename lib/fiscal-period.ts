@@ -49,6 +49,50 @@ export async function assertPeriodOpen(
   return true;
 }
 
+const PENDING_APPROVAL: ("PENDING_ACCOUNTANT" | "PENDING_ADMIN")[] = ["PENDING_ACCOUNTANT", "PENDING_ADMIN"];
+
+type ReadinessPeriod = { companyId: bigint; startDate: Date; endDate: Date };
+type ReadinessDb = Pick<Prisma.TransactionClient,
+  "dailyPosSale" | "cashDeposit" | "payrollRun" | "bankReconciliation" | "purchaseBill" | "companyExpense" | "partyPayment">;
+
+/** Where-clauses for every item that must be settled before a period can be locked. */
+export function periodReadinessFilters({ companyId, startDate, endDate }: ReadinessPeriod) {
+  const monthEnd = new Date(endDate); monthEnd.setUTCDate(monthEnd.getUTCDate() + 1);
+  const inPeriod = { gte: startDate, lt: monthEnd };
+  return {
+    openSales: { companyId, saleDate: inPeriod, isLocked: false },
+    submittedDeposits: { companyId, depositDate: inPeriod, status: "SUBMITTED" as const },
+    // Payroll approval posts and period-checks on payDate, so only drafts paying into this period block it (payMonth is ignored).
+    draftPayroll: { companyId, status: "DRAFT" as const, payDate: inPeriod },
+    // Any draft reconciliation whose statement range overlaps the period, not only ones fully inside it.
+    draftRecon: { companyId, status: "DRAFT" as const, statementFromDate: { lte: endDate }, statementToDate: { gte: startDate } },
+    pendingBills: { companyId, billDate: inPeriod, approvalStatus: { in: PENDING_APPROVAL } },
+    pendingExpenses: { companyId, expenseDate: inPeriod, approvalStatus: { in: PENDING_APPROVAL } },
+    pendingPayments: { companyId, paymentDate: inPeriod, approvalStatus: { in: PENDING_APPROVAL } },
+  } satisfies {
+    openSales: Prisma.DailyPosSaleWhereInput; submittedDeposits: Prisma.CashDepositWhereInput; draftPayroll: Prisma.PayrollRunWhereInput;
+    draftRecon: Prisma.BankReconciliationWhereInput; pendingBills: Prisma.PurchaseBillWhereInput;
+    pendingExpenses: Prisma.CompanyExpenseWhereInput; pendingPayments: Prisma.PartyPaymentWhereInput;
+  };
+}
+
+/** Shared by the readiness report and the lock gate so both always agree on what blocks a period. */
+export async function periodReadiness(db: ReadinessDb, period: ReadinessPeriod) {
+  const where = periodReadinessFilters(period);
+  const [openSales, submittedDeposits, draftPayroll, draftRecon, pendingBills, pendingExpenses, pendingPayments] = await Promise.all([
+    db.dailyPosSale.count({ where: where.openSales }),
+    db.cashDeposit.count({ where: where.submittedDeposits }),
+    db.payrollRun.count({ where: where.draftPayroll }),
+    db.bankReconciliation.count({ where: where.draftRecon }),
+    db.purchaseBill.count({ where: where.pendingBills }),
+    db.companyExpense.count({ where: where.pendingExpenses }),
+    db.partyPayment.count({ where: where.pendingPayments }),
+  ]);
+  const pendingApprovals = pendingBills + pendingExpenses + pendingPayments;
+  return { openSales, submittedDeposits, draftPayroll, draftRecon, pendingBills, pendingExpenses, pendingPayments, pendingApprovals,
+    ready: openSales + submittedDeposits + draftPayroll + draftRecon + pendingApprovals === 0 };
+}
+
 export function validateFiscalDates(name: string, startDate: Date, endDate: Date) {
   if (!/^\d{4}-\d{2}$/.test(name)) throw new ApiError(400, "INVALID_PERIOD");
   if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime()) || startDate > endDate) {

@@ -1,6 +1,27 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
 
+/**
+ * Row lock shared by credit-invoice void and every payment allocation, so a void and an allocation on the same
+ * invoice serialise and the loser re-reads committed status/paidAmount (instead of overwriting VOID or voiding a paid invoice).
+ */
+export async function lockCreditInvoiceRow(tx: Pick<Prisma.TransactionClient, "$queryRaw">, id: bigint) {
+  await tx.$queryRaw`SELECT id FROM credit_invoices WHERE id = ${id} FOR UPDATE`;
+}
+
+export async function lockCreditInvoiceForVoid(tx: Pick<Prisma.TransactionClient, "$queryRaw" | "creditInvoice">, id: bigint) {
+  await lockCreditInvoiceRow(tx, id);
+  const invoice = await tx.creditInvoice.findUnique({ where: { id } });
+  if (!invoice) throw new ApiError(404, "NOT_FOUND");
+  return invoice;
+}
+
+export function assertCreditInvoiceVoidable(invoice: { status: string; paidAmount: Prisma.Decimal }) {
+  if (invoice.status === "VOID") throw new ApiError(409, "INVOICE_ALREADY_VOID");
+  if (invoice.status !== "POSTED" && invoice.status !== "PARTIAL" && invoice.status !== "PAID") throw new ApiError(409, "INVOICE_NOT_POSTED");
+  if (!invoice.paidAmount.isZero()) throw new ApiError(409, "INVOICE_HAS_PAYMENTS");
+}
+
 export type AgingBucket = "current" | "days30" | "days60" | "days90" | "days90Plus";
 
 export function agingBucket(dueDate: Date, asOfDate: Date): AgingBucket {
