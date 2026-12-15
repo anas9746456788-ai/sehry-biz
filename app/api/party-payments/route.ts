@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { assertPeriodOpen } from "@/lib/fiscal-period";
 import { parsePendingPaymentAllocations, paymentApprovalSummary, resolveApprovalSubmission } from "@/lib/approvals";
+import { validateAttachmentUrl } from "@/lib/upload-paths";
 
 export async function GET(request: Request) {
   await connection();
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
     }
     if (!allocationSum.equals(amount)) throw new ApiError(400, "ALLOCATION_MISMATCH");
     const pendingAllocations = parsePendingPaymentAllocations({ allocations }, body.direction, amount);
+    const receiptImageUrl = validateAttachmentUrl(body.receiptImageUrl, "party-payments", companyId);
 
     const result = await prisma.$transaction(async (tx) => {
       await assertPeriodOpen(tx, companyId, date);
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
         creditCustomerId: body.direction === "INCOMING_AR" ? customerId : null,
         paymentDate: date, amount, paymentMethod: body.paymentMethod as "CASH"|"BANK_TRANSFER"|"CARD"|"CHEQUE",
         referenceNo: typeof body.referenceNo === "string" ? body.referenceNo.trim() || null : null,
-        receiptImageUrl: typeof body.receiptImageUrl === "string" ? body.receiptImageUrl : null,
+        receiptImageUrl,
         notes: typeof body.notes === "string" ? body.notes.trim() || null : null,
         recordedById: BigInt(user.id),
       } });

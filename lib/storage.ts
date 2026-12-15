@@ -3,6 +3,7 @@ import { mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { ApiError } from "@/lib/api";
+import { companyScopedFolder, isValidUploadSegments } from "@/lib/upload-paths";
 
 const root = path.join(process.cwd(), "storage", "uploads");
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -14,12 +15,7 @@ const mimeFormats: Record<string, string> = {
 };
 
 function safePath(segments: string[]): string {
-  if (segments.length !== 2 ||
-      !/^[a-z0-9-]+$/.test(segments[0]) ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(webp|pdf)$/.test(segments[1]) ||
-      (segments[1].endsWith(".pdf") && !["vehicles", "sales", "bills", "expenses"].includes(segments[0]))) {
-    throw new ApiError(400, "INVALID_UPLOAD_PATH");
-  }
+  if (!isValidUploadSegments(segments)) throw new ApiError(400, "INVALID_UPLOAD_PATH");
   return path.join(root, ...segments);
 }
 
@@ -54,8 +50,14 @@ export async function saveExpenseDocument(file: File): Promise<string> {
   return saveDocument(file, "expenses");
 }
 
-export async function savePartyReceipt(file: File): Promise<string> {
-  return saveImage(file, "party", 250 * 1024);
+/** A/P receipt stored under `party-payments/c-<companyId>/`. */
+export async function savePartyPaymentReceipt(file: File, companyId: bigint): Promise<string> {
+  return saveImage(file, companyScopedFolder("party-payments", companyId), 250 * 1024);
+}
+
+/** A/R attachment stored under `credit-invoices/c-<companyId>/`. */
+export async function saveCreditInvoiceAttachment(file: File, companyId: bigint): Promise<string> {
+  return saveImage(file, companyScopedFolder("credit-invoices", companyId), 250 * 1024);
 }
 
 function assertInsideRoot(realRoot: string, target: string): void {
@@ -136,7 +138,7 @@ export async function saveImage(file: File, folder: string, maxOutputBytes?: num
     throw error;
   }
   const filename = `${randomUUID()}.webp`;
-  const location = safePath([folder, filename]);
+  const location = safePath([...folder.split("/"), filename]);
   await mkdir(path.dirname(location), { recursive: true });
   const realRoot = await realpath(root);
   const realDirectory = await realpath(path.dirname(location));

@@ -1,6 +1,6 @@
 import { ApiError, assertSameOrigin, apiError } from "@/lib/api";
 import { assertCompanyAccess, requireFinanceAccess } from "@/lib/auth";
-import { readUploadForm, removeImage, savePartyReceipt } from "@/lib/storage";
+import { readUploadForm, removeImage, saveCreditInvoiceAttachment } from "@/lib/storage";
 import { jsonResponse } from "@/lib/serialize";
 
 export async function POST(request: Request) {
@@ -11,8 +11,9 @@ export async function POST(request: Request) {
     const form = await readUploadForm(request);
     const companyIdValue = form.get("companyId"), file = form.get("file");
     if (typeof companyIdValue !== "string" || !/^[1-9]\d*$/.test(companyIdValue) || !(file instanceof File) || form.getAll("file").length !== 1) throw new ApiError(400, "INVALID_UPLOAD");
-    assertCompanyAccess(user, BigInt(companyIdValue));
-    url = await savePartyReceipt(file);
+    const companyId = BigInt(companyIdValue);
+    assertCompanyAccess(user, companyId);
+    url = await saveCreditInvoiceAttachment(file, companyId);
     const saved = url;
     url = undefined;
     return jsonResponse({ url: saved });

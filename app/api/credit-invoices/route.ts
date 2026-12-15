@@ -7,6 +7,7 @@ import { postCreditInvoice } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { assertPeriodOpen } from "@/lib/fiscal-period";
+import { validateAttachmentUrl } from "@/lib/upload-paths";
 
 export async function GET(request: Request) {
   await connection();
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
     const totalAmount = subtotal.plus(vatAmount);
     const override = b.creditLimitOverride === true;
     if (override && user.role !== "FULL_ACCESS_ADMIN") throw new ApiError(403, "CREDIT_OVERRIDE_ADMIN");
+    const attachmentUrl = validateAttachmentUrl(b.attachmentUrl, "credit-invoices", companyId);
     const result = await prisma.$transaction(async (tx) => {
       const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, companyId: true, status: true } });
       await assertPeriodOpen(tx, companyId, invoiceDate);
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
         companyId, shopId, creditCustomerId: customerId, invoiceNo, invoiceDate, dueDate,
         description: typeof b.description === "string" ? b.description.trim() || null : null,
         subtotal, vatAmount, totalAmount, paidAmount: new Prisma.Decimal(0),
-        status: b.post === true ? "POSTED" : "DRAFT", attachmentUrl: typeof b.attachmentUrl === "string" ? b.attachmentUrl : null,
+        status: b.post === true ? "POSTED" : "DRAFT", attachmentUrl,
         createdById: BigInt(user.id),
       } });
       await tx.auditLog.create({ data: { userId: BigInt(user.id), tableName: "credit_invoices", recordId: invoice.id,
