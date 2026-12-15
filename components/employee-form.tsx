@@ -164,9 +164,10 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
     if (form.nationalIdNo && !isSaudiMobile(form.nationalIdNo)) { setError("INVALID_IQAMA"); setBusy(false); return; }
     let saved = false;
     try {
+      const { bankId, bankIban, bankShortCode, paymentMethod, joiningDate, isSaudiNational, gosiWageOverride, gosiExcluded, ...managerForm } = form;
       const response = await fetch(employeeId ? `/api/employees/${employeeId}` : "/api/employees", {
         method: employeeId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, passportAddress }),
+        body: JSON.stringify({ ...(manager ? managerForm : { ...managerForm, bankId, bankIban, bankShortCode, paymentMethod, joiningDate, isSaudiNational, gosiWageOverride, gosiExcluded }), passportAddress }),
       });
       if (!response.ok) throw new Error(await responseError(response));
       const employee: Employee = await response.json();
@@ -273,25 +274,25 @@ export function EmployeeForm({ manager, id, initialShopId }: { manager: boolean;
           url={removed[item.field] ? null : documents[item.field]} onChange={changePhoto} onError={photoError}
           onRemove={(field) => { setPhotos((current) => ({ ...current, [field]: undefined })); setPending((current) => ({ ...current, [field]: false })); setRemoved((current) => ({ ...current, [field]: true })); }} />)}</div>
       </fieldset>
-      <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Bank details", "البيانات البنكية")}</legend>
+      {!manager && <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Bank details", "البيانات البنكية")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           {select("bankId", "Bank", "البنك", options.banks, false)}
           {field("bankIban", "Saudi IBAN", "الآيبان السعودي", false, "text", 34)}
           {field("bankShortCode", "Bank short code", "رمز البنك المختصر", false, "text", 20)}
         </div>
-      </fieldset>
+      </fieldset>}
       <fieldset className="rounded-xl border border-border bg-surface p-4"><legend className="font-semibold">{t("Contract", "العقد")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm">{t("Payment method", "طريقة الدفع")}<select className={inputClass} value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}>
+          {!manager && <label className="text-sm">{t("Payment method", "طريقة الدفع")}<select className={inputClass} value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}>
             <option value="WPS_BANK">{t("WPS bank", "البنك - حماية الأجور")}</option><option value="CASH">{t("Cash", "نقدًا")}</option>
-          </select></label>
+          </select></label>}
           <label className="text-sm">{t("Contract type", "نوع العقد")}<select className={inputClass} value={form.contractType} onChange={(event) => setForm({ ...form, contractType: event.target.value })}>
             <option value="FIXED_TERM">{t("Fixed term", "محدد المدة")}</option><option value="INDEFINITE">{t("Indefinite", "غير محدد المدة")}</option>
           </select></label>
-          {field("joiningDate", "Joining date", "تاريخ الالتحاق", false, "date")}
+          {!manager && <>{field("joiningDate", "Joining date", "تاريخ الالتحاق", false, "date")}
           {field("gosiWageOverride", "GOSI wage override", "تعويض أجر التأمينات", false, "text")}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isSaudiNational} onChange={(e)=>setForm({...form,isSaudiNational:e.target.checked})}/>{t("Saudi national","مواطن سعودي")}</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.gosiExcluded} onChange={(e)=>setForm({...form,gosiExcluded:e.target.checked})}/>{t("GOSI excluded","مستثنى من التأمينات")}</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.gosiExcluded} onChange={(e)=>setForm({...form,gosiExcluded:e.target.checked})}/>{t("GOSI excluded","مستثنى من التأمينات")}</label></>}
         </div>
       </fieldset>
       <fieldset className="rounded-xl border border-border bg-surface p-4">

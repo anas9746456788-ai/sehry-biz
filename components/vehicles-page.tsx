@@ -16,6 +16,8 @@ import type { Shop } from "@/components/shop-shared";
 import { expiryStatus, statusClass, statusText, vehicleDocuments } from "@/components/vehicle-shared";
 import type { Vehicle, VehicleDocField } from "@/components/vehicle-shared";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import { SaudiPlateBadge, SaudiPlateInput } from "@/components/saudi-license-plate";
+import { plateFromValues, toArabicDigits } from "@/lib/saudi-plate";
 
 const empty = { companyId: "", shopId: "", driverEmpId: "", numberPlateEn: "", numberPlateAr: "", status: "ACTIVE",
   istimaraExp: "", tameenExp: "", fahasExp: "", operatingCardExp: "" };
@@ -110,10 +112,12 @@ export function VehiclesPage() {
   const driver = employees.find((employee) => employee.id === form?.driverEmpId);
   const driverStatus = driver ? expiryStatus(driver.saudiIdExp, Boolean(driver.nationalIdNo)) : null;
   const companyHeader = companies.find((company) => String(company.companySlot) === scope);
-  const report = filtered.map((v) => ({ code: v.vehicleCode, plate: `${v.numberPlateEn} / ${v.numberPlateAr}`,
+  const report = filtered.map((v) => {
+    const plate = plateFromValues(v.numberPlateEn, v.numberPlateAr);
+    return { code: v.vehicleCode, plate: plate ? `${toArabicDigits(plate.digits)} ${plate.arabicLetters} | ${plate.digits} ${plate.englishLetters}` : `${v.numberPlateEn} / ${v.numberPlateAr}`,
     company: ar ? v.company.nameAr : v.company.nameEn,
     shop: v.shop?.shopCode ?? "", driver: v.driver ? `${v.driver.empCode} — ${ar ? v.driver.nameAr : v.driver.nameEn}` : "",
-    iqama: v.driverIqamaWarning ? statusText(v.driverIqamaWarning, ar) : "", status: statusText(v.status, ar) }));
+    iqama: v.driverIqamaWarning ? statusText(v.driverIqamaWarning, ar) : "", status: statusText(v.status, ar) }; });
   const columns = [{ key: "code", header: t("Code", "الرمز") }, { key: "plate", header: t("Plate", "اللوحة") },
     { key: "company", header: t("Company", "الشركة") }, { key: "shop", header: t("Shop", "الفرع") },
     { key: "driver", header: t("Driver", "السائق") }, { key: "iqama", header: t("Driver Iqama", "إقامة السائق") },
@@ -138,8 +142,11 @@ export function VehiclesPage() {
           <option value="">{t("None", "بدون")}</option>{shops.filter((s) => s.companyId === form.companyId).map((s) => <option key={s.id} value={s.id}>{s.shopCode} — {ar ? s.nameAr : s.nameEn}</option>)}</select></label>
         <label>{t("Status", "الحالة")}<select className={inputClass} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
           {["ACTIVE", "MAINTENANCE", "INACTIVE"].map((s) => <option key={s} value={s}>{statusText(s, ar)}</option>)}</select></label>
-        <label>{t("English plate", "اللوحة بالإنجليزية")}<input required maxLength={40} className={inputClass} value={form.numberPlateEn} onChange={(e) => setForm({ ...form, numberPlateEn: e.target.value })} /></label>
-        <label>{t("Arabic plate", "اللوحة بالعربية")}<input required maxLength={40} className={inputClass} value={form.numberPlateAr} onChange={(e) => setForm({ ...form, numberPlateAr: e.target.value })} /></label>
+        <div className="sm:col-span-2">
+          <span className="mb-2 block text-sm font-medium">{t("Saudi license plate", "لوحة المركبة السعودية")}</span>
+          <SaudiPlateInput key={editing ?? "new-vehicle"} valueEn={form.numberPlateEn} valueAr={form.numberPlateAr} ar={ar}
+            onChange={(english, arabic) => setForm({ ...form, numberPlateEn: english, numberPlateAr: arabic })} />
+        </div>
         <label>{t("Driver", "السائق")}<select className={inputClass} value={form.driverEmpId} onChange={(e) => setForm({ ...form, driverEmpId: e.target.value })}>
           <option value="">{t("None", "بدون")}</option>{employees.filter((e) => e.employmentStatus === "ACTIVE").map((e) => <option key={e.id} value={e.id}>{e.empCode} — {ar ? e.nameAr : e.nameEn}</option>)}</select></label>
         <div className="text-sm font-medium">{t("Driver Iqama status", "حالة إقامة السائق")}<div className={`mt-2 rounded border p-2 ${driverStatus ? statusClass(driverStatus) : "border-border text-muted"}`}>{driverStatus ? statusText(driverStatus, ar) : "—"}</div></div>
@@ -167,6 +174,7 @@ export function VehiclesPage() {
       <thead><tr>{[...columns.map((c) => c.header), t("Documents", "الوثائق"), ""].map((s, i) => <th key={i} className="p-3 text-start">{s}</th>)}</tr></thead>
       <tbody>{filtered.map((v, index) => <tr key={v.id} className="border-t border-border">
         {Object.values(report[index]).map((value, i) => <td key={i} className="p-3">{i === 0 ? <Link className="underline" href={`/vehicles/${v.id}`}>{value}</Link>
+          : i === 1 ? <><SaudiPlateBadge plate={plateFromValues(v.numberPlateEn, v.numberPlateAr)} compact />{!plateFromValues(v.numberPlateEn, v.numberPlateAr) && value}</>
           : i === 5 && value ? <span className={`rounded border px-2 py-1 ${statusClass(v.driverIqamaWarning ?? "MISSING")}`}>{value}</span> : value}</td>)}
         <td className="p-3">{vehicleDocuments.map((doc) => <span key={doc.field} className={`me-1 inline-block rounded border px-1 ${statusClass(expiryStatus(v[doc.expiry]))}`}>{ar ? doc.ar : doc.en}: {statusText(expiryStatus(v[doc.expiry]), ar)}</span>)}</td>
         <td className="p-3"><button type="button" className={buttonClass} onClick={() => void edit(v)}>{t("Edit", "تعديل")}</button></td>

@@ -10,6 +10,8 @@ import { expiryStatus, statusClass, statusText, vehicleDocuments } from "@/compo
 import type { Vehicle } from "@/components/vehicle-shared";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { PdfPrintPages } from "@/components/pdf-print-pages";
+import { SaudiPlateBadge } from "@/components/saudi-license-plate";
+import { plateFromValues } from "@/lib/saudi-plate";
 
 function Viewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -41,8 +43,7 @@ export function VehicleDetail({ id }: { id: string }) {
   }, [id]);
   const rows = vehicle ? [
     { label: t("Vehicle code", "رمز المركبة"), value: vehicle.vehicleCode },
-    { label: t("English plate", "اللوحة بالإنجليزية"), value: vehicle.numberPlateEn },
-    { label: t("Arabic plate", "اللوحة بالعربية"), value: vehicle.numberPlateAr },
+    { label: t("Saudi plate", "اللوحة السعودية"), value: vehicle.numberPlateEn },
     { label: t("VAT company", "الشركة الضريبية"), value: ar ? vehicle.company.nameAr : vehicle.company.nameEn },
     { label: t("Shop", "الفرع"), value: vehicle.shop ? `${vehicle.shop.shopCode} — ${vehicle.shop.nameEn} / ${vehicle.shop.nameAr}` : "—" },
     { label: t("Status", "الحالة"), value: statusText(vehicle.status, ar) },
@@ -75,7 +76,10 @@ export function VehicleDetail({ id }: { id: string }) {
       ? t("Could not prepare a PDF for printing. Reload and retry.", "تعذر تجهيز مستند PDF للطباعة. أعد تحميل الصفحة وحاول مجددًا.")
       : t("Preparing PDF documents for printing...", "جارٍ تجهيز مستندات PDF للطباعة...")}</p>}
     {vehicle && <>
-      <article className="mb-4 rounded-xl border border-border bg-surface p-5">{fields}</article>
+      <article className="mb-4 rounded-xl border border-border bg-surface p-5">
+        <div className="mb-4"><SaudiPlateBadge plate={plateFromValues(vehicle.numberPlateEn, vehicle.numberPlateAr)} /></div>
+        {fields}
+      </article>
       {vehicle.driver && <article className={`mb-4 rounded-xl border bg-surface p-5 ${statusClass(vehicle.driverIqamaWarning ?? "MISSING")}`}>
         <h2 className="font-bold">{t("Driver Iqama check", "التحقق من إقامة السائق")}</h2>
         <p>{vehicle.driver.nationalIdNo ?? "—"} · {vehicle.driver.saudiIdExp?.slice(0, 10) ?? "—"} · {statusText(vehicle.driverIqamaWarning ?? "MISSING", ar)}</p></article>}
@@ -90,7 +94,8 @@ export function VehicleDetail({ id }: { id: string }) {
         })}</div></article>
       <div className="print-only"><PrintLayout title={t("Vehicle details", "تفاصيل المركبة")} company={vehicle.company} reference={vehicle.vehicleCode}
         subtitle={vehicle.shop ? `${vehicle.shop.shopCode} — ${ar ? vehicle.shop.nameAr : vehicle.shop.nameEn}` : undefined}>
-        <div className="print-identity"><div><strong>{vehicle.vehicleCode} — {vehicle.numberPlateEn} / {vehicle.numberPlateAr}</strong>
+        <div className="print-identity"><div><strong>{vehicle.vehicleCode}</strong>
+          <div className="my-2"><SaudiPlateBadge plate={plateFromValues(vehicle.numberPlateEn, vehicle.numberPlateAr)} /></div>
           <p>{vehicle.shop ? `${vehicle.shop.shopCode} — ${ar ? vehicle.shop.nameAr : vehicle.shop.nameEn}` : "—"}</p><p>{statusText(vehicle.status, ar)}</p></div></div>
         <PrintInfoCard title={t("Basic information", "البيانات الأساسية")}>{fields}</PrintInfoCard>
         <section data-print-section={t("Documents", "الوثائق")}><h2 className="mt-4 border-b border-brand-gold font-bold">{t("Documents", "الوثائق")}</h2>

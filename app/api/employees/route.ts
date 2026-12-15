@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { enforceSlotScope, getAuthorizedShopIds, parseId, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
-import { assertEmployeeShop, employeeError, employeeSelect, employmentStatuses, nextEmployeeCode, parseEmployeeInput } from "@/lib/employees";
+import { assertEmployeeShop, assertManagerEmployeeInput, employeeError, employeeSelect, employmentStatuses, managerEmployeeResult, nextEmployeeCode, parseEmployeeInput } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 
@@ -42,17 +42,19 @@ export async function POST(request: Request) {
     assertSameOrigin(request);
     const user = await requireAuth();
     rejectAccountant(user);
-    const input = parseEmployeeInput(await readJson(request));
     const manager = user.role === "SHOP_MANAGER";
+    const body = await readJson(request);
+    if (manager) assertManagerEmployeeInput(body);
+    const input = parseEmployeeInput(manager ? { ...(body as Record<string, unknown>), paymentMethod: "WPS_BANK" } : body);
     if (manager && !(await getAuthorizedShopIds(BigInt(user.id))).includes(input.shopId)) throw new ApiError(403, "ACCESS_DENIED");
     const employee = await prisma.$transaction(async (tx) => {
       const empCode = await nextEmployeeCode(tx);
       await assertEmployeeShop(tx, input.shopId, BigInt(user.id), manager);
       return tx.employee.create({ data: { ...input, empCode, submittedBy: BigInt(user.id),
         approvalStatus: "PENDING_ADMIN_APPROVAL", basicSalary: 0, housingAllowance: 0, transportAllowance: 0, otherAllowances: 0,
-        ...(manager ? { gosiApplicable: false } : {}) },
+        ...(manager ? { gosiApplicable: false, employmentStatus: "INACTIVE" } : {}) },
         select: employeeSelect });
     });
-    return jsonResponse(employee, { status: 201 });
+    return jsonResponse(manager ? managerEmployeeResult(employee) : employee, { status: 201 });
   } catch (error) { return employeeError(error); }
 }

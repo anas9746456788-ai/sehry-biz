@@ -19,6 +19,38 @@ export const employeeSelect = {
 
 export type EmployeeRecord = Prisma.EmployeeGetPayload<{ select: typeof employeeSelect }>;
 
+export function hasPositiveBasicSalary(value: unknown): boolean {
+  if (typeof value !== "string" && typeof value !== "number" && !Prisma.Decimal.isDecimal(value)) return false;
+  const amount = String(value);
+  return /^\d{1,13}(?:\.\d{1,2})?$/.test(amount) && new Prisma.Decimal(amount).greaterThan(0);
+}
+
+export function validEmployeeIban(iban: string): boolean {
+  if (!/^SA\d{2}[A-Z0-9]{20}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const digits = char >= "A" && char <= "Z" ? String(char.charCodeAt(0) - 55) : char;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+const managerRestrictedFields = new Set([
+  "basicSalary", "housingAllowance", "transportAllowance", "otherAllowances", "grossSalary",
+  "bank", "bankId", "bankIban", "bankShortCode", "paymentMethod", "gosiApplicable", "gosiWageOverride",
+  "gosiExcluded", "isSaudiNational", "joiningDate", "approvalStatus", "employmentStatus",
+]);
+
+export function assertManagerEmployeeInput(body: unknown): void {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError(400, "INVALID_INPUT");
+  if (Object.keys(body).some((key) => managerRestrictedFields.has(key))) throw new ApiError(403, "ACCESS_DENIED");
+}
+
+export function managerEmployeeResult<T extends object>(employee: T) {
+  return Object.fromEntries(Object.entries(employee).filter(([key]) => !managerRestrictedFields.has(key) || key === "approvalStatus" || key === "employmentStatus"));
+}
+
 export const employeeDossierSelect = {
   ...employeeSelect,
   rejectionReason: true, submittedBy: true, approvedBy: true, approvedAt: true,
@@ -63,16 +95,7 @@ export function parseEmployeeInput(body: unknown) {
     return result;
   }
   const iban = text("bankIban", 34)?.replace(/\s/g, "").toUpperCase() ?? null;
-  if (iban) {
-    if (!/^SA\d{2}[A-Z0-9]{20}$/.test(iban)) throw new ApiError(400, "INVALID_IBAN");
-    const rearranged = iban.slice(4) + iban.slice(0, 4);
-    let remainder = 0;
-    for (const char of rearranged) {
-      const digits = char >= "A" && char <= "Z" ? String(char.charCodeAt(0) - 55) : char;
-      for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
-    }
-    if (remainder !== 1) throw new ApiError(400, "INVALID_IBAN");
-  }
+  if (iban && !validEmployeeIban(iban)) throw new ApiError(400, "INVALID_IBAN");
   if (typeof data.isExternal !== "boolean") throw new ApiError(400, "INVALID_INPUT");
   const shopId = id("shopId", true), nationalityId = id("nationalityId", true), jobPositionId = id("jobPositionId", true);
   if (!shopId || !nationalityId || !jobPositionId) throw new ApiError(400, "INVALID_REFERENCE");

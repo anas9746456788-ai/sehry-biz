@@ -149,7 +149,7 @@ export function EmployeeDetail({ id, admin, finance = admin }: { id: string; adm
   </div>)}</dl>;
   return <section>
     {admin && profilePrint && <EmployeeProfilePrint id={id} onClose={() => setProfilePrint(false)} />}
-    {action && employee && <EmployeeActionDialog id={id} action={action} initial={salary ?? undefined}
+    {action && employee && <EmployeeActionDialog id={id} action={action} initial={salary ?? undefined} initialDetails={employee}
       onClose={() => setAction(null)} onDone={() => {
         setAction(null); setLoading(true); setError("");
         load().then(setEmployee).catch((cause: unknown) => { console.error("Could not reload employee:", cause); setError("SERVER_ERROR"); })

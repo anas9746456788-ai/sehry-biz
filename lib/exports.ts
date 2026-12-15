@@ -13,7 +13,7 @@ export type ExcelExportOptions = {
   sheetName: string;
 };
 
-export function exportToPdf(): void {
+export function exportToPdf(options?: { target: Element; onClose?: () => void }): void {
   if (typeof window === "undefined") {
     throw new Error("PDF export is available only in the browser.");
   }
@@ -22,7 +22,9 @@ export function exportToPdf(): void {
     throw new Error("PDF export requires a PrintLayout on the page.");
   }
 
-  if (window.dispatchEvent(new Event("shehry:print-options", { cancelable: true }))) {
+  const event = options ? new CustomEvent("shehry:print-options", { cancelable: true, detail: options })
+    : new Event("shehry:print-options", { cancelable: true });
+  if (window.dispatchEvent(event)) {
     throw new Error("Print options are unavailable.");
   }
 }

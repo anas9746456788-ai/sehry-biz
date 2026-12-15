@@ -14,10 +14,12 @@ export async function capturePayrollSlip(element: HTMLElement, language: "en" | 
       windowWidth: Math.max(document.documentElement.clientWidth, element.offsetWidth),
       onclone: (doc) => {
         const style = doc.createElement("style");
-        style.textContent = `* { color: #0b1f3a !important; background-color: #ffffff !important;
-          border-color: #e2e8f0 !important; outline-color: #0b1f3a !important; text-decoration-color: #0b1f3a !important;
+        style.textContent = `* { color: #0f172a !important; background-color: #ffffff !important;
+          border-color: #cbd5e1 !important; outline-color: #0f2544 !important; text-decoration-color: #0f172a !important;
           box-shadow: none !important; text-shadow: none !important; }
-          .print-layout__company-header { border-bottom-color: #c89b3c !important; }`;
+          .print-layout__company-header { border-bottom-color: #0f2544 !important; }
+          th { background-color: #f1f5f9 !important; }
+          tbody tr:nth-child(even) td { background-color: #fafafa !important; }`;
         doc.head.appendChild(style);
         doc.querySelectorAll("[data-print-timestamp]").forEach((item) => { item.textContent = printTimestamp(language); });
       },

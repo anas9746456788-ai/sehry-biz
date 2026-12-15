@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
-import { assertEmployeeShop, employeeError, employmentStatuses } from "@/lib/employees";
+import { assertEmployeeShop, employeeError, employmentStatuses, hasPositiveBasicSalary } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { listTransfers, parseDate, transferId } from "@/lib/transfers";
@@ -44,7 +44,7 @@ export async function POST(request: Request, context: Context) {
     const effectiveDate = parseDate(data.effectiveDate, true)!;
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id} FOR UPDATE`;
-      const current = await tx.employee.findUnique({ where: { id }, select: { id: true, shopId: true, employmentStatus: true, shop: { select: { companyId: true } } } });
+      const current = await tx.employee.findUnique({ where: { id }, select: { id: true, shopId: true, approvalStatus: true, employmentStatus: true, basicSalary: true, shop: { select: { companyId: true } } } });
       if (!current) throw new ApiError(404, "NOT_FOUND");
       if (ids && !ids.includes(current.shopId)) throw new ApiError(403, "ACCESS_DENIED");
       if (ids) await assertEmployeeShop(tx, current.shopId, BigInt(user.id), true);
@@ -55,6 +55,11 @@ export async function POST(request: Request, context: Context) {
         if (ids && destination.companyId !== current.shop.companyId) throw new ApiError(403, "ACCESS_DENIED");
       }
       const nextShop = toShopId ?? current.shopId, nextStatus = typeof newStatus === "string" ? newStatus : current.employmentStatus;
+      if (nextStatus === "ACTIVE" && current.approvalStatus !== "APPROVED") {
+        if (ids) throw new ApiError(403, "ACCESS_DENIED");
+        if (!hasPositiveBasicSalary(current.basicSalary)) throw new ApiError(400, "SALARY_REQUIRED");
+        throw new ApiError(409, "INVALID_APPROVAL_STATE");
+      }
       if (nextShop === current.shopId && nextStatus === current.employmentStatus) throw new ApiError(400, "NO_CHANGE");
       await tx.employee.update({ where: { id }, data: { shopId: nextShop, employmentStatus: nextStatus }, select: { id: true } });
       const row = await tx.employeeTransfer.create({ data: { empId: id, fromShopId: current.shopId, toShopId: nextShop,

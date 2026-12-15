@@ -4,9 +4,9 @@ import { exportToPdf } from "../lib/exports";
 import { defaultPrintOrientation, idCardSheetPageRule, labelPageRule, printPageRule, printTimestamp } from "../lib/print";
 
 test("A4 orientation defaults to landscape only for wide reports", () => {
-  assert.equal(defaultPrintOrientation(7, false), "landscape");
-  assert.equal(defaultPrintOrientation(6, false), "portrait");
-  assert.equal(defaultPrintOrientation(8, true), "portrait");
+  assert.equal(defaultPrintOrientation(7), "landscape");
+  assert.equal(defaultPrintOrientation(6), "portrait");
+  assert.equal(defaultPrintOrientation(8), "landscape");
   assert.equal(printPageRule("landscape"), "@page { size: A4 landscape; margin: 12mm; }");
   assert.equal(printPageRule("portrait"), "@page { size: A4 portrait; margin: 12mm; }");
   assert.equal(labelPageRule(), "@page { size: A4 portrait; margin: 0; }");

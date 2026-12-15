@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { useCompanyLabels } from "@/components/company-labels";
 import type { AdminDashboard as DashboardData, DashboardScope } from "@/lib/dashboard-types";
-import { exportToXlsx } from "@/lib/exports";
+import { exportToPdf, exportToXlsx } from "@/lib/exports";
+import { PrintLayout, PrintSummary } from "@/components/print-layout";
 
 function formatSar(value: string, ar: boolean): string {
   const negative = value.startsWith("-");
@@ -120,6 +121,7 @@ export function AdminDashboard() {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-bold tracking-tight">{t("Overview", "نظرة عامة")}</h1>
         <p className="mt-1 text-sm text-muted">{dateLabel}</p></div>
+      <button type="button" className="rounded border border-border px-3 py-2 text-sm" disabled={!data || loading} onClick={() => exportToPdf()}>{t("Print", "طباعة")}</button>
       <div role="group" aria-label={t("Company scope", "نطاق الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
         {scopeOptions.map((value) => {
           const label = value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2);
@@ -195,6 +197,11 @@ export function AdminDashboard() {
             <dt className="text-muted"><Link className="hover:text-brand-gold" href={item.href}>{item.label}</Link></dt><dd className="font-semibold tabular-nums"><Link href={item.href}>{item.value}</Link></dd>
           </div>)}</dl></article>
       </div>
+      <div className="print-only"><PrintLayout title={t("Executive dashboard", "لوحة المؤشرات التنفيذية")} subtitle={dateLabel}>
+        <PrintSummary items={stats.map((item) => ({ label: item.title, value: item.value }))} />
+        <table><thead><tr><th>{t("Metric", "المؤشر")}</th><th>{t("Value", "القيمة")}</th></tr></thead>
+          <tbody>{pulse.map((item) => <tr key={item.label}><td>{item.label}</td><td data-print-numeric>{item.value}</td></tr>)}</tbody></table>
+      </PrintLayout></div>
     </>}
   </section>;
 }

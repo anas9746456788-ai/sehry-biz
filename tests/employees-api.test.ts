@@ -56,13 +56,13 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     const payload = { shopId: String(shops[0]), nationalityId: String(nationality.id), jobPositionId: String(position.id),
       nameEn: "Test employee", nameAr: "موظف اختبار", phoneCode: "+966", phone: "0500000000",
       isExternal: false, extEmployerName: "Ignore", extEmployerPhone: "Ignore", careOfDetails: "Care",
-      paymentMethod: "WPS_BANK", contractType: "FIXED_TERM", nationalIdNo: String(randomInt(1000000000, 2147483647)), passportAddress: serializePassportAddress(address), passportZipCode: "123456",
-      empCode: "EMP-999999",
-      basicSalary: "999999", housingAllowance: "88", transportAllowance: "77", otherAllowances: "66", gosiApplicable: true, approvalStatus: "APPROVED" };
+      contractType: "FIXED_TERM", nationalIdNo: String(randomInt(1000000000, 2147483647)), passportAddress: serializePassportAddress(address), passportZipCode: "123456",
+      empCode: "EMP-999999" };
     assert.equal((await call("/employees", "GET", manager.cookie)).status, 307);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, shopId: String(shops[1]) })).status, 403);
     assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, isExternal: true, extEmployerName: "", extEmployerPhone: "" })).status, 400);
-    assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, bankIban: "SA123" })).status, 400);
+    assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, bankIban: "SA123" })).status, 403);
+    assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, basicSalary: "999999", gosiApplicable: true })).status, 403);
     const preview = await call("/api/employees/preview-code", "GET", manager.cookie);
     assert.equal(preview.status, 200); safe(await preview.json());
     for (const invalid of [{ phone: "050123456" }, { phone: "05012345a7" }, { nationalIdNo: "123" },
@@ -103,7 +103,8 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     assert.equal((await call(`/api/employees/${forbidden.id}/reject`, "POST", admin.cookie, { rejectionReason: "  " })).status, 400);
     assert.equal((await call(`/api/employees/${employee.id}/salary`, "PATCH", admin.cookie, salary)).status, 409);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { shopId: String(shops[1]) })).status, 403);
-    const patch = await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { careOfPhone: "123", empCode: "EMP-999999", basicSalary: "1", approvalStatus: "APPROVED" });
+    assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { basicSalary: "1", approvalStatus: "APPROVED" })).status, 403);
+    const patch = await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { careOfPhone: "123", empCode: "EMP-999999" });
     assert.equal(patch.status, 200); const patched = await patch.json(); safe(patched); assert.equal(patched.empCode, employee.empCode); assert.equal(patched.careOfPhone, null);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { phone: "123" })).status, 400);
     assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", manager.cookie, { nationalIdNo: "123" })).status, 400);
@@ -182,6 +183,114 @@ test("employee APIs enforce manager shop scope and never expose salary fields", 
     if (categoryId) await prisma.shopCategory.delete({ where: { id: categoryId } });
     if (nationalityId) await prisma.nationality.delete({ where: { id: nationalityId } });
     if (companyId) await prisma.company.delete({ where: { id: companyId } });
+    await prisma.$disconnect();
+  }
+});
+
+test("manager submissions require admin approval without exposing financial fields", { skip: !process.env.EMPLOYEE_APPROVAL_TEST_URL }, async () => {
+  const base = process.env.EMPLOYEE_APPROVAL_TEST_URL!;
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  const password = `Approval-${suffix}!`;
+  const passwordHash = await hash(password, 10);
+  const userIds: bigint[] = [], employeeIds: bigint[] = [];
+  const call = (path: string, method = "GET", cookie = "", data?: object) => fetch(`${base}${path}`, {
+    method, redirect: "manual", headers: { ...(cookie ? { Cookie: cookie } : {}), ...(data ? { "Content-Type": "application/json" } : {}) },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  try {
+    const [shop, nationality, position] = await Promise.all([
+      prisma.shop.findFirstOrThrow({ where: { status: "ACTIVE" } }),
+      prisma.nationality.findFirstOrThrow(), prisma.jobPosition.findFirstOrThrow(),
+    ]);
+    async function login(roleCode: string) {
+      const role = await prisma.role.findUniqueOrThrow({ where: { roleCode } });
+      const user = await prisma.user.create({ data: { username: `staff-test-${roleCode}-${suffix}`, fullName: "Staff approval test", roleId: role.id, passwordHash } });
+      userIds.push(user.id);
+      const response = await call("/api/auth/login", "POST", "", { username: user.username, password });
+      assert.equal(response.status, 200);
+      const cookie = response.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(cookie);
+      return { user, cookie };
+    }
+    const admin = await login("FULL_ACCESS_ADMIN"), accountant = await login("ACCOUNTANT"), manager = await login("SHOP_MANAGER");
+    await prisma.userShopAssignment.create({ data: { userId: manager.user.id, shopId: shop.id } });
+    const before = await (await call("/api/approvals", "GET", admin.cookie)).json() as { kpis: { pendingStaff: number } };
+    const payload = { shopId: String(shop.id), nationalityId: String(nationality.id), jobPositionId: String(position.id),
+      nameEn: `Staff ${suffix}`, nameAr: "موظف اختبار", phoneCode: "+966", phone: "0500000000", isExternal: false, contractType: "FIXED_TERM" };
+    assert.equal((await call("/api/employees", "POST", manager.cookie, { ...payload, bankIban: "SA0000000000000000000000" })).status, 403);
+    const created = await call("/api/employees", "POST", manager.cookie, payload);
+    assert.equal(created.status, 201);
+    const employee = await created.json() as { id: string; approvalStatus: string; employmentStatus: string };
+    employeeIds.push(BigInt(employee.id));
+    assert.equal(employee.approvalStatus, "PENDING_ADMIN_APPROVAL");
+    assert.equal(employee.employmentStatus, "INACTIVE");
+    assert.doesNotMatch(JSON.stringify(employee), /salary|allowance|iban|gosi|bankId|bankShortCode/i);
+    const salaryMessage = { messageEn: "Salary is required. Enter a valid Basic Salary greater than 0 before approving this employee.",
+      messageAr: "الراتب الأساسي مطلوب. يرجى إدخال راتب أساسي صحيح أكبر من صفر قبل اعتماد الموظف." };
+    const transfer = await call(`/api/employees/${employee.id}/transfers`, "POST", admin.cookie, { newStatus: "ACTIVE", effectiveDate: "2026-01-02" });
+    assert.equal(transfer.status, 400);
+    const transferBody = await transfer.json() as { messageEn: string; messageAr: string };
+    assert.deepEqual({ messageEn: transferBody.messageEn, messageAr: transferBody.messageAr }, salaryMessage);
+    assert.equal((await call(`/api/employees/${employee.id}/transfers`, "POST", manager.cookie, { newStatus: "ACTIVE", effectiveDate: "2026-01-02" })).status, 403);
+    const pending = await (await call("/api/approvals", "GET", admin.cookie)).json() as { kpis: { pendingStaff: number } };
+    assert.equal(pending.kpis.pendingStaff, before.kpis.pendingStaff + 1);
+    const payroll = await (await call("/api/payroll/options", "GET", accountant.cookie)).json() as { employees: { id: string }[] };
+    assert.ok(!payroll.employees.some((entry) => entry.id === employee.id));
+    const salary = { basicSalary: "1000", housingAllowance: "200", transportAllowance: "100", otherAllowances: "0", gosiApplicable: true, joiningDate: "2026-01-02", bankIban: "SA0380000000608010167519", isSaudiNational: true, gosiExcluded: false };
+    for (const cookie of [accountant.cookie, manager.cookie]) {
+      assert.equal((await call(`/api/employees/${employee.id}/approve`, "POST", cookie, salary)).status, 403);
+      assert.equal((await call(`/api/employees/${employee.id}/reject`, "POST", cookie, { rejectionReason: "Test" })).status, 403);
+    }
+    for (const basicSalary of [undefined, null, "", "0", "0.00", 0, "-500", -500, "Infinity", "NaN"]) {
+      const response = await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, { ...salary, basicSalary });
+      assert.equal(response.status, 400, `basicSalary=${String(basicSalary)}`);
+      const body = await response.json() as { messageEn: string; messageAr: string };
+      assert.deepEqual({ messageEn: body.messageEn, messageAr: body.messageAr }, salaryMessage);
+      const unchanged = await prisma.employee.findUniqueOrThrow({ where: { id: BigInt(employee.id) } });
+      assert.equal(unchanged.approvalStatus, "PENDING_ADMIN_APPROVAL");
+      assert.equal(unchanged.employmentStatus, "INACTIVE");
+      assert.equal(unchanged.basicSalary.toString(), "0");
+    }
+    for (const patch of [{ approvalStatus: "APPROVED" }, { employmentStatus: "ACTIVE" }, { approvalStatus: "APPROVED", basicSalary: "0" }]) {
+      const response = await call(`/api/employees/${employee.id}`, "PATCH", admin.cookie, patch);
+      assert.equal(response.status, 400);
+      const body = await response.json() as { messageEn: string; messageAr: string };
+      assert.deepEqual({ messageEn: body.messageEn, messageAr: body.messageAr }, salaryMessage);
+    }
+    assert.equal((await call(`/api/employees/${employee.id}`, "PATCH", admin.cookie, { approvalStatus: "APPROVED", basicSalary: "1000" })).status, 409);
+    assert.equal((await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, { ...salary, housingAllowance: "-1" })).status, 400);
+    assert.equal(await prisma.auditLog.count({ where: { tableName: "employees", recordId: BigInt(employee.id), userId: admin.user.id } }), 0);
+    const approved = await call(`/api/employees/${employee.id}/approve`, "POST", admin.cookie, salary);
+    assert.equal(approved.status, 200);
+    const result = await approved.json() as { approvalStatus: string; employmentStatus: string };
+    assert.equal(result.approvalStatus, "APPROVED");
+    assert.equal(result.employmentStatus, "ACTIVE");
+    const approvedEmployee = await prisma.employee.findUniqueOrThrow({ where: { id: BigInt(employee.id) } });
+    assert.equal(approvedEmployee.basicSalary.toFixed(2), "1000.00");
+    assert.equal(approvedEmployee.joiningDate?.toISOString().slice(0, 10), "2026-01-02");
+    assert.equal(approvedEmployee.bankIban, salary.bankIban);
+    assert.equal(approvedEmployee.isSaudiNational, true);
+    const after = await (await call("/api/approvals", "GET", admin.cookie)).json() as { kpis: { pendingStaff: number } };
+    assert.equal(after.kpis.pendingStaff, before.kpis.pendingStaff);
+    const next = await call("/api/employees", "POST", manager.cookie, { ...payload, nameEn: `Rejected ${suffix}` });
+    assert.equal(next.status, 201);
+    const rejectedEmployee = await next.json() as { id: string };
+    employeeIds.push(BigInt(rejectedEmployee.id));
+    assert.equal((await call(`/api/employees/${rejectedEmployee.id}/reject`, "POST", admin.cookie, { rejectionReason: "Test rejection" })).status, 200);
+    const stored = await prisma.employee.findUniqueOrThrow({ where: { id: BigInt(rejectedEmployee.id) } });
+    assert.equal(stored.approvalStatus, "REJECTED");
+    assert.equal(stored.employmentStatus, "INACTIVE");
+    const logs = await prisma.auditLog.findMany({ where: { tableName: "employees", recordId: { in: employeeIds } } });
+    assert.ok(logs.every((entry) => entry.action.length <= 20));
+  } finally {
+    if (employeeIds.length) {
+      await prisma.auditLog.deleteMany({ where: { tableName: "employees", recordId: { in: employeeIds }, userId: { in: userIds } } });
+      await prisma.employee.deleteMany({ where: { id: { in: employeeIds } } });
+    }
+    if (userIds.length) {
+      await prisma.userShopAssignment.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    }
     await prisma.$disconnect();
   }
 });

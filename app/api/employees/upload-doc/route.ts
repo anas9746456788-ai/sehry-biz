@@ -1,6 +1,6 @@
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, parseId, rejectAccountant, requireAuth } from "@/lib/auth";
-import { assertEmployeeShop, employeeError, employeeSelect } from "@/lib/employees";
+import { assertEmployeeShop, employeeError, employeeSelect, managerEmployeeResult } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { readUploadForm, removeImage, saveImage } from "@/lib/storage";
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       return tx.employee.update({ where: { id }, data: { [field]: url }, select: employeeSelect });
     });
     url = undefined;
-    return jsonResponse(employee);
+    return jsonResponse(user.role === "SHOP_MANAGER" ? managerEmployeeResult(employee) : employee);
   } catch (error) {
     if (url) { try { await removeImage(url); } catch (cleanupError) { console.error("Could not remove failed employee upload:", cleanupError); } }
     return employeeError(error);
@@ -56,6 +56,6 @@ export async function DELETE(request: Request) {
         if (ids) await assertEmployeeShop(tx, current.shopId, BigInt(user.id), true);
         return tx.employee.update({ where: { id }, data: { [field]: null }, select: employeeSelect });
       });
-      return jsonResponse(employee);
+      return jsonResponse(user.role === "SHOP_MANAGER" ? managerEmployeeResult(employee) : employee);
     } catch (error) { return employeeError(error); }
 }

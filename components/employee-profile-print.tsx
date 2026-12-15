@@ -12,7 +12,7 @@ import { PrintInfoCard, PrintLayout } from "@/components/print-layout";
 import { EmployeeProfileOptions } from "@/components/print-options-dialog";
 import { profileSelection, type ProfileSelection } from "@/lib/employee-profile";
 import { addressFields, parsePassportAddress } from "@/lib/passport-address";
-import { printPageRule, printTimestamp } from "@/lib/print";
+import { exportToPdf } from "@/lib/exports";
 
 type Profile = JsonSafe<AdminDossierRecord> & { grossSalary: string };
 type Data = { employee: Profile; history: Transfer[] };
@@ -54,26 +54,10 @@ export function EmployeeProfilePrint({ id, onClose }: { id: string; onClose: () 
       return;
     }
     if (!active.current) return;
-    const others = Array.from(document.querySelectorAll("[data-print-layout]:not([data-employee-profile])"));
-    others.forEach((element) => element.setAttribute("data-print-excluded", ""));
-    const style = document.createElement("style");
-    style.textContent = printPageRule("portrait");
-    document.head.appendChild(style);
-    layout.querySelectorAll("[data-print-timestamp]").forEach((element) => { element.textContent = printTimestamp(language); });
-    const cleanup = () => {
-      others.forEach((element) => element.removeAttribute("data-print-excluded"));
-      style.remove();
-      window.removeEventListener("afterprint", cleanup);
-      onClose();
-    };
-    window.addEventListener("afterprint", cleanup);
     setDialogOpen(false);
-    try { window.print(); }
+    try { exportToPdf({ target: layout, onClose }); }
     catch (cause) {
       console.error("Could not print employee profile:", cause);
-      others.forEach((element) => element.removeAttribute("data-print-excluded"));
-      style.remove();
-      window.removeEventListener("afterprint", cleanup);
       setDialogOpen(true);
       setError("PRINT_FAILED");
     }

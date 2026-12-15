@@ -6,7 +6,14 @@ import type { getAlerts } from "@/lib/alerts";
 import { expiryLabels } from "@/lib/expiry";
 import type { JsonSafe } from "@/lib/serialize";
 
-type Alerts = JsonSafe<Awaited<ReturnType<typeof getAlerts>>>;
+type Alerts = JsonSafe<Awaited<ReturnType<typeof getAlerts>>> & { operationalSummary?: { critical: number; attention: number; pending: number } };
+
+export function actionableAlertCount(data: Alerts | null): number {
+  if (!data) return 0;
+  const operational = data.operationalSummary;
+  return data.summary.EXPIRED + data.summary.URGENT + data.summary.UPCOMING +
+    (operational ? operational.critical + operational.attention + operational.pending : 0);
+}
 
 export function AlertIndicator({ className = "" }: { className?: string }) {
   return <span aria-hidden="true" className={`pointer-events-none inline-flex size-2.5 ${className}`}>
@@ -42,10 +49,7 @@ export function useAdminAlerts(enabled: boolean, pathname: string) {
 
 export function AlertBell({ data, error, ar }: { data: Alerts | null; error: boolean; ar: boolean }) {
   const [open, setOpen] = useState(false);
-  const count = data ? data.summary.EXPIRED + data.summary.URGENT + data.summary.UPCOMING +
-    ("operationalSummary" in data ? ((data.operationalSummary as {critical:number;attention:number;pending:number}).critical +
-      (data.operationalSummary as {critical:number;attention:number;pending:number}).attention +
-      (data.operationalSummary as {critical:number;attention:number;pending:number}).pending) : 0) : 0;
+  const count = actionableAlertCount(data);
   return <div className="relative">
     <button type="button" aria-label={ar ? "تنبيهات انتهاء الوثائق" : "Expiry notifications"}
       aria-expanded={open} aria-controls="expiry-notifications" onClick={() => setOpen(!open)}

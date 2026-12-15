@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection } from "next/server";
 import { ApiError, assertSameOrigin, readJson } from "@/lib/api";
 import { getAuthorizedShopIds, isFinanceRole, parseId, rejectAccountant, requireAuth, restrictedShopIds } from "@/lib/auth";
-import { adminDossierSelect, assertEmployeeShop, employeeDossierSelect, employeeError, employeeSelect, parseEmployeeInput } from "@/lib/employees";
+import { adminDossierSelect, assertEmployeeShop, assertManagerEmployeeInput, employeeDossierSelect, employeeError, employeeSelect, hasPositiveBasicSalary, managerEmployeeResult, parseEmployeeInput } from "@/lib/employees";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse, serializeForJson } from "@/lib/serialize";
 
@@ -32,12 +32,8 @@ export async function GET(_request: Request, context: Context) {
     const grossSalary = adminEmployee
       ? adminEmployee.basicSalary.plus(adminEmployee.housingAllowance).plus(adminEmployee.transportAllowance).plus(adminEmployee.otherAllowances).toFixed(2)
       : undefined;
-    const safeEmployee = user.role === "SHOP_MANAGER" ? {
-      id: employee.id, empCode: employee.empCode, shopId: employee.shopId, nameEn: employee.nameEn, nameAr: employee.nameAr,
-      shop: employee.shop, nationality: employee.nationality, jobPosition: employee.jobPosition, department: employee.department,
-      approvalStatus: employee.approvalStatus, employmentStatus: employee.employmentStatus,
-      ...names,
-    } : { ...employee, ...names, ...(grossSalary === undefined ? {} : { grossSalary }) };
+    const safeEmployee = user.role === "SHOP_MANAGER" ? managerEmployeeResult({ ...employee, ...names })
+      : { ...employee, ...names, ...(grossSalary === undefined ? {} : { grossSalary }) };
     return jsonResponse(safeEmployee, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return employeeError(error); }
 }
@@ -49,12 +45,18 @@ export async function PATCH(request: Request, context: Context) {
     rejectAccountant(user);
     const patch = await readJson(request);
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new ApiError(400, "INVALID_INPUT");
+    if (user.role === "SHOP_MANAGER") assertManagerEmployeeInput(patch);
     const ids = user.role === "SHOP_MANAGER" ? await getAuthorizedShopIds(BigInt(user.id)) : null;
     const employee = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id} FOR UPDATE`;
-      const existing = await tx.employee.findUnique({ where: { id }, select: employeeSelect });
+      const existing = await tx.employee.findUnique({ where: { id }, select: { ...employeeSelect, basicSalary: true } });
       if (!existing) throw new ApiError(404, "NOT_FOUND");
       if (ids && (!ids.includes(existing.shopId) || existing.approvalStatus === "APPROVED")) throw new ApiError(403, "ACCESS_DENIED");
+      const changes = patch as Record<string, unknown>;
+      if (existing.approvalStatus === "PENDING_ADMIN_APPROVAL" && (changes.approvalStatus === "APPROVED" || changes.employmentStatus === "ACTIVE")) {
+        if (!hasPositiveBasicSalary(changes.basicSalary === undefined ? existing.basicSalary : changes.basicSalary)) throw new ApiError(400, "SALARY_REQUIRED");
+        throw new ApiError(409, "INVALID_APPROVAL_STATE");
+      }
       const old = serializeForJson(existing);
       const input = parseEmployeeInput({ ...old,
         saudiIdExp: old.saudiIdExp?.slice(0, 10), baladiyaExp: old.baladiyaExp?.slice(0, 10), passportExp: old.passportExp?.slice(0, 10),
@@ -64,6 +66,6 @@ export async function PATCH(request: Request, context: Context) {
       if (ids) await assertEmployeeShop(tx, existing.shopId, BigInt(user.id), true);
       return tx.employee.update({ where: { id }, data: input, select: employeeSelect });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    return jsonResponse(employee);
+    return jsonResponse(user.role === "SHOP_MANAGER" ? managerEmployeeResult(employee) : employee);
   } catch (error) { return employeeError(error); }
 }

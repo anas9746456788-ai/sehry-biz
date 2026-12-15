@@ -48,6 +48,7 @@ export function employeeMessage(code: string, ar: boolean): string {
     CONCURRENT_UPDATE: ["Another update occurred. Reload and retry.", "حدث تحديث آخر. أعد التحميل وحاول مجددًا."],
     INVALID_APPROVAL_STATE: ["The employee's approval status changed. Reload and retry.", "تغيرت حالة موافقة الموظف. أعد التحميل وحاول مجددًا."],
     INVALID_SALARY: ["Enter non-negative amounts with at most two decimal places.", "أدخل مبالغ غير سالبة بمنزلتين عشريتين كحد أقصى."],
+    SALARY_REQUIRED: ["Salary is required. Enter a valid Basic Salary greater than 0 before approving this employee.", "الراتب الأساسي مطلوب. يرجى إدخال راتب أساسي صحيح أكبر من صفر قبل اعتماد الموظف."],
     INVALID_REJECTION_REASON: ["Enter a rejection reason.", "أدخل سبب الرفض."],
     SERVER_ERROR: ["The request failed. Please try again.", "فشل الطلب. حاول مرة أخرى."],
   };

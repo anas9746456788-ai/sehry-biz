@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth";
 import type { ManagerShop } from "@/lib/dashboard-types";
-import { AlertBell, AlertIndicator, useAdminAlerts } from "@/components/alert-bell";
+import { AlertBell, AlertIndicator, actionableAlertCount, useAdminAlerts } from "@/components/alert-bell";
 import { CompanyLabelsProvider, useCompanyLabels } from "@/components/company-labels";
 import { PrintOptionsDialog } from "@/components/print-options-dialog";
 
@@ -84,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarHover, setSidebarHover] = useState(false);
   const [sidebarFocus, setSidebarFocus] = useState(false);
+  const [approvalCount, setApprovalCount] = useState(0);
   const [managerData, setManagerData] = useState<{ userId: string; shops: ManagerShop[]; error: boolean } | null>(null);
   const [selectedShopId, setSelectedShopId] = useState("");
   const initializedUser = useRef<string | null>(null);
@@ -92,8 +93,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   const finance = isAdmin || user?.role === "ACCOUNTANT";
   const navItems = isAdmin ? navigation : navigation.filter((item) => !adminOnlyLinks.has(item.href));
   const alerts = useAdminAlerts(finance, pathname);
-  const alertCount = alerts.data ? alerts.data.summary.EXPIRED + alerts.data.summary.URGENT + alerts.data.summary.UPCOMING : 0;
+  const alertCount = actionableAlertCount(alerts.data);
   const sidebarExpanded = sidebarHover || sidebarFocus;
+
+  useEffect(() => {
+    if (!finance) return;
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch("/api/approvals", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error(`Approvals request failed (${response.status}).`);
+        const data = await response.json() as { kpis: { awaitingMyAction: number; pendingAccountant: number; pendingAdmin: number; pendingStaff: number } };
+        if (!controller.signal.aborted) setApprovalCount(isAdmin
+          ? data.kpis.pendingAccountant + data.kpis.pendingAdmin + data.kpis.pendingStaff
+          : data.kpis.awaitingMyAction);
+      } catch (error) { if (!controller.signal.aborted) console.error("Could not refresh approval count:", error); }
+    }
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("shehry:approvals-changed", refresh);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", refresh); window.removeEventListener("shehry:approvals-changed", refresh); };
+  }, [finance, isAdmin, pathname]);
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
@@ -329,6 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {item.href === "/alerts" && alertCount > 0 && <AlertIndicator className="absolute start-7 top-1" />}
                     <span className={`whitespace-nowrap ${sidebarExpanded ? "" : "md:hidden"}`}>{label}</span>
                     {item.href === "/alerts" && alertCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{alertCount}</span>}
+                    {item.href === "/approvals" && approvalCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{approvalCount}</span>}
                   </Link>;
                 })}
               </nav>

@@ -128,6 +128,10 @@ export function ReceivablesPayablesPage() {
       <div className="mb-3 flex gap-2"><button type="button" className={buttonClass} onClick={()=>exportExcel("payments",payments)}>{t("Export Excel","تصدير Excel")}</button><button type="button" className={buttonClass} onClick={()=>exportToPdf()}>{t("Print","طباعة")}</button></div>
       <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-sm"><thead><tr>{[t("Date","التاريخ"),t("Direction","الاتجاه"),t("Amount","المبلغ"),t("Method","طريقة الدفع"),t("Reference","المرجع")].map(h=><th className="p-3 text-start" key={h}>{h}</th>)}</tr></thead>
       <tbody>{payments.map((payment)=><tr className="border-t border-border" key={String(payment.id)}><td className="p-3">{String(payment.paymentDate).slice(0,10)}</td><td className="p-3">{String(payment.direction)}</td><td className="p-3 tabular-nums">{String(payment.amount)}</td><td className="p-3">{String(payment.paymentMethod)}</td><td className="p-3">{String(payment.referenceNo??"")}</td></tr>)}</tbody></table></div>
+      <div className="print-only"><PrintLayout title={t("Payments", "المدفوعات")}>
+        <table><thead><tr>{[t("Date","التاريخ"),t("Direction","الاتجاه"),t("Amount","المبلغ"),t("Method","طريقة الدفع"),t("Reference","المرجع")].map((heading)=><th key={heading}>{heading}</th>)}</tr></thead>
+          <tbody>{payments.map((payment)=><tr key={String(payment.id)}><td>{String(payment.paymentDate).slice(0,10)}</td><td>{String(payment.direction)}</td><td data-print-numeric>{String(payment.amount)}</td><td>{String(payment.paymentMethod)}</td><td>{String(payment.referenceNo??"")}</td></tr>)}</tbody></table>
+      </PrintLayout></div>
     </section>}
 
     {tab==="statement" && <StatementOfAccount />}

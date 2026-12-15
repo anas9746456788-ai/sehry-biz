@@ -3,6 +3,7 @@ import { ApiError, apiError } from "@/lib/api";
 import { parseId } from "@/lib/auth";
 import { dashboardDates } from "@/lib/dashboard";
 import { parseDate } from "@/lib/transfers";
+import { formatSaudiPlateStorage, plateFromValues } from "@/lib/saudi-plate";
 
 export const vehicleSelect = {
   id: true, vehicleCode: true, companyId: true, shopId: true, driverEmpId: true, numberPlateEn: true, numberPlateAr: true,
@@ -42,8 +43,13 @@ export function parseVehicleInput(body: unknown) {
   if (!companyId) throw new ApiError(400, "INVALID_REFERENCE");
   const status = text("status", 20);
   if (!["ACTIVE", "MAINTENANCE", "INACTIVE"].includes(status)) throw new ApiError(400, "INVALID_INPUT");
-  return { companyId, shopId: id("shopId"), driverEmpId: id("driverEmpId"), numberPlateEn: text("numberPlateEn", 40),
-    numberPlateAr: text("numberPlateAr", 40), status, istimaraExp: parseDate(value.istimaraExp), tameenExp: parseDate(value.tameenExp),
+  const numberPlateEn = text("numberPlateEn", 40);
+  const numberPlateAr = text("numberPlateAr", 40);
+  const plate = plateFromValues(numberPlateEn, numberPlateAr);
+  const normalized = plate ? formatSaudiPlateStorage(plate.digits, plate.englishLetters) : null;
+  return { companyId, shopId: id("shopId"), driverEmpId: id("driverEmpId"),
+    numberPlateEn: normalized?.english ?? numberPlateEn, numberPlateAr: normalized?.arabic ?? numberPlateAr,
+    status, istimaraExp: parseDate(value.istimaraExp), tameenExp: parseDate(value.tameenExp),
     fahasExp: parseDate(value.fahasExp), operatingCardExp: parseDate(value.operatingCardExp) };
 }
 export async function validateVehicleReferences(tx: Prisma.TransactionClient, input: ReturnType<typeof parseVehicleInput>) {

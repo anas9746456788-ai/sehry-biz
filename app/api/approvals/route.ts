@@ -39,12 +39,13 @@ export async function GET(request: Request) {
       prisma.shop.findMany({ where: companyId ? {companyId} : scopedCompanyId(user)?{companyId:scopedCompanyId(user)!}:{}, select:{id:true,shopCode:true,nameEn:true,nameAr:true}, orderBy:{shopCode:"asc"} }),
     ]);
     const now=new Date(), monthStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
-    const [myCount,pendingAccountant,pendingAdmin,approvedMonth] = await Promise.all([
+    const [myCount,pendingAccountant,pendingAdmin,approvedMonth,pendingStaff] = await Promise.all([
       prisma.approvalRequest.count({ where:{...where,status:user.role==="ACCOUNTANT"?"PENDING_ACCOUNTANT":"PENDING_ADMIN"} }),
       prisma.approvalRequest.count({ where:{...where,status:"PENDING_ACCOUNTANT"} }),
       prisma.approvalRequest.count({ where:{...where,status:"PENDING_ADMIN"} }),
       prisma.approvalRequest.count({ where:{...where,status:"APPROVED",createdAt:{gte:monthStart}} }),
+      user.role === "FULL_ACCESS_ADMIN" ? prisma.employee.count({ where: { approvalStatus: "PENDING_ADMIN_APPROVAL", ...(companyId ? { shop: { companyId } } : {}) } }) : Promise.resolve(0),
     ]);
-    return jsonResponse({rows,companies,shops,kpis:{awaitingMyAction:myCount,pendingAccountant,pendingAdmin,approvedMonth}}, {headers:{"Cache-Control":"no-store"}});
+    return jsonResponse({rows,companies,shops,kpis:{awaitingMyAction:myCount,pendingAccountant,pendingAdmin,approvedMonth,pendingStaff}}, {headers:{"Cache-Control":"no-store"}});
   } catch (error) { return apiError(error); }
 }

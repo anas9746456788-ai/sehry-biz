@@ -77,9 +77,9 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
   }
   return <section>
     {profileId && <EmployeeProfilePrint id={profileId} onClose={() => setProfileId(null)} />}
-    {action && <EmployeeActionDialog id={action.id} action={action.type} onClose={() => setAction(null)} onDone={() => {
+    {action && <EmployeeActionDialog id={action.id} action={action.type} initialDetails={employees.find((employee) => employee.id === action.id)} onClose={() => setAction(null)} onDone={() => {
       setEmployees((current) => current.map((item) => item.id === action.id
-        ? { ...item, approvalStatus: action.type === "approve" ? "APPROVED" : "REJECTED" } : item));
+        ? { ...item, approvalStatus: action.type === "approve" ? "APPROVED" : "REJECTED", employmentStatus: action.type === "approve" ? "ACTIVE" : item.employmentStatus } : item));
       setAction(null);
     }} />}
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -91,6 +91,9 @@ export function EmployeesPage({ initialApproval = "", initialScope = "" }: { ini
       </div>
     </div>
     {error && <p role="alert" className="mb-4 text-status-danger">{employeeMessage(error, ar)}</p>}
+    {isAdmin && employees.some((employee) => employee.approvalStatus === "PENDING_ADMIN_APPROVAL" && (!scope || String(employee.shop.company.companySlot) === scope)) && <button type="button" className="mb-4 w-full rounded border border-brand-gold bg-surface p-3 text-start font-semibold" onClick={() => setApproval("PENDING_ADMIN_APPROVAL")}>
+      {t("Pending staff approvals", "طلبات الموظفين بانتظار الموافقة")}: {employees.filter((employee) => employee.approvalStatus === "PENDING_ADMIN_APPROVAL" && (!scope || String(employee.shop.company.companySlot) === scope)).length}
+    </button>}
     <div className="mb-4 grid gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
       <label>{t("VAT company", "الشركة الضريبية")}<select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
         {lockedScope ? <option value={scope}>{nameForSlot(Number(scope))}</option> : <><option value="">{t("All", "الكل")}</option><option value="1">{nameForSlot(1)}</option><option value="2">{nameForSlot(2)}</option></>}</select></label>

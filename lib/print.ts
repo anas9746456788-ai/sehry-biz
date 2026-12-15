@@ -1,7 +1,7 @@
 export type PrintOrientation = "portrait" | "landscape";
 
-export function defaultPrintOrientation(columnCount: number, hasSections: boolean): PrintOrientation {
-  return !hasSections && columnCount >= 7 ? "landscape" : "portrait";
+export function defaultPrintOrientation(columnCount: number): PrintOrientation {
+  return columnCount >= 7 ? "landscape" : "portrait";
 }
 
 export function printPageRule(orientation: PrintOrientation): string {

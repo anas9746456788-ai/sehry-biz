@@ -3,7 +3,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { useOptionalCompanyLabels } from "@/components/company-labels";
-import { useLanguage } from "@/components/app-shell";
+import { useLanguage, useSessionUser } from "@/components/app-shell";
 
 export type PrintCompany = {
   nameEn: string;
@@ -31,7 +31,7 @@ type PrintLayoutProps = {
 export function PrintCompanyHeader({ company }: { company: PrintCompany }) {
   return <header className="print-layout__company-header">
     <div className="print-layout__company-en" dir="ltr"><strong>{company.nameEn}</strong><p>CR No. {company.crNumber}</p><p>VAT TRN {company.vatTrn}</p></div>
-    <div className="print-layout__logo-box">{company.logoUrl && <Image src={company.logoUrl} alt={`${company.nameEn} logo`} width={140} height={64} unoptimized className="print-layout__company-logo" />}</div>
+    <div className="print-layout__logo-box">{company.logoUrl ? <Image src={company.logoUrl} alt={`${company.nameEn} logo`} width={140} height={64} unoptimized className="print-layout__company-logo" /> : <span className="print-layout__logo-fallback" aria-label="Shehry Biz">SB</span>}</div>
     <div className="print-layout__company-ar" lang="ar" dir="rtl"><strong>{company.nameAr}</strong><p>السجل التجاري {company.crNumber}</p><p>الرقم الضريبي {company.vatTrn}</p></div>
   </header>;
 }
@@ -65,6 +65,7 @@ export function PrintLayout({
 }: PrintLayoutProps) {
   const labels = useOptionalCompanyLabels();
   const { language } = useLanguage();
+  const user = useSessionUser();
   const ar = language === "ar";
   if (format === "labels") {
     return <article className="print-layout print-layout--labels" data-print-layout data-label-sheet aria-label={title}
@@ -85,10 +86,13 @@ export function PrintLayout({
       {companyHeaders && (company ? <PrintCompanyHeader company={company} /> : consolidated && labels?.companies.map((item) => <PrintCompanyHeader key={item.id} company={item} />))}
       <div className="print-layout__title-strip"><div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
         <div className="print-layout__title-meta">{reference && <strong dir="auto">{reference}</strong>}
+          <p>{ar ? "العملة" : "Currency"}: SAR</p>
+          <p>{ar ? "طبع بواسطة" : "Printed by"}: {user?.fullName ?? "—"}</p>
           <p>{ar ? "طبع في" : "Printed"}: <time data-print-timestamp /></p></div></div>
       {children}
-      {signatures && <div data-print-signatures className="print-signatures">
-        {(signatureLabels ?? [ar ? "أعده" : "Prepared By", ar ? "راجعه" : "Reviewed By", ar ? "اعتمده / الختم" : "Approved By / Stamp"]).map((caption) => <div key={caption}><span />{caption}</div>)}
+      {signatures && <div className="print-signatures">
+        {(signatureLabels ?? [ar ? "أعده" : "Prepared By", ar ? "راجعه" : "Reviewed By", ar ? "اعتمده" : "Approved By"]).map((caption) => <div data-print-signatures key={caption}><span />{caption}</div>)}
+        <div data-print-stamp className="print-stamp">{ar ? "ختم الشركة" : "Company Stamp"}</div>
       </div>}
       <footer className="print-metadata"><span>Shehry_Biz</span><time data-print-timestamp /></footer>
       {appendix}
