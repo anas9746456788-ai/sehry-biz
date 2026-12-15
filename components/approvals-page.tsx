@@ -12,6 +12,14 @@ import type { Employee } from "@/components/employee-shared";
 
 type Row={id:string;companyId:string;shopId:string|null;module:string;recordId:string;amount:string;summaryText:string;status:string;createdAt:string;company:{nameEn:string;nameAr:string};shop:{shopCode:string;nameEn:string;nameAr:string}|null;requestedBy:{fullName:string};actions:{id:string;actorRoleCode:string;action:string;comment:string|null;createdAt:string;actor:{fullName:string}}[]};
 
+function displaySummary(row: Row): string {
+  if (row.module !== "PARTY_PAYMENT") return row.summaryText;
+  try {
+    const parsed: unknown = JSON.parse(row.summaryText);
+    return parsed && typeof parsed === "object" && "description" in parsed && typeof parsed.description === "string" ? parsed.description : row.summaryText;
+  } catch { return row.summaryText; }
+}
+
 export function ApprovalsPage(){
   const {language}=useLanguage(),ar=language==="ar",t=(en:string,arabic:string)=>ar?arabic:en;
   const user=useSessionUser(),isAdmin=user?.role==="FULL_ACCESS_ADMIN";
@@ -59,7 +67,7 @@ export function ApprovalsPage(){
       {key:"company",header:t("Company","الشركة")},{key:"module",header:t("Module","القسم")},
       {key:"amount",header:t("Amount","المبلغ")},{key:"status",header:t("Status","الحالة")},
       {key:"summary",header:t("Summary","الملخص")},{key:"requester",header:t("Requester","طالب الموافقة")},
-    ],rows:rows.map((row)=>({company:ar?row.company.nameAr:row.company.nameEn,module:row.module,amount:row.amount,status:row.status,summary:row.summaryText,requester:row.requestedBy.fullName}))});
+    ],rows:rows.map((row)=>({company:ar?row.company.nameAr:row.company.nameEn,module:row.module,amount:row.amount,status:row.status,summary:displaySummary(row),requester:row.requestedBy.fullName}))});
   }
   const moduleLabel=(value:string)=>({EXPENSE:t("Expense","مصروف"),PURCHASE_BILL:t("Purchase bill","فاتورة مشتريات"),PARTY_PAYMENT:t("Party payment","دفعة طرف"),CREDIT_LIMIT_OVERRIDE:t("Credit limit override","تجاوز حد الائتمان")} as Record<string,string>)[value]??value;
   return <main className="space-y-4">
@@ -89,8 +97,8 @@ export function ApprovalsPage(){
       <label>{t("Module","القسم")}<select className={inputClass} value={module} onChange={(e)=>setModule(e.target.value)}><option value="">—</option>{["EXPENSE","PURCHASE_BILL","PARTY_PAYMENT","CREDIT_LIMIT_OVERRIDE"].map((value)=><option key={value} value={value}>{moduleLabel(value)}</option>)}</select></label>
       <div className="flex items-end gap-2"><button type="button" className={buttonClass} onClick={()=>void excel()}>{t("Export Excel","تصدير Excel")}</button><button type="button" className={buttonClass} onClick={()=>exportToPdf()}>{t("Print","طباعة")}</button></div>
     </div>
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"><div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-sm"><thead><tr>{[t("Request","الطلب"),t("Company","الشركة"),t("Module","القسم"),t("Amount","المبلغ"),t("Status","الحالة")].map((h)=><th className="p-3 text-start" key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row)=><tr key={row.id} className={`border-t border-border ${selected?.id===row.id?"bg-background":""}`}><td className="p-3">{row.summaryText}</td><td className="p-3">{ar?row.company.nameAr:row.company.nameEn}</td><td className="p-3">{moduleLabel(row.module)}</td><td className="p-3 tabular-nums">{row.amount}</td><td className="p-3"><button type="button" className={buttonClass} onClick={()=>setSelected(row)}>{row.status}</button></td></tr>)}</tbody></table></div>
-    {selected&&<aside className="rounded-xl border border-border bg-surface p-4"><h2 className="font-bold">{selected.summaryText}</h2><p className="mt-2 text-sm tabular-nums">{t("Amount","المبلغ")}: {selected.amount} SAR</p>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"><div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-sm"><thead><tr>{[t("Request","الطلب"),t("Company","الشركة"),t("Module","القسم"),t("Amount","المبلغ"),t("Status","الحالة")].map((h)=><th className="p-3 text-start" key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row)=><tr key={row.id} className={`border-t border-border ${selected?.id===row.id?"bg-background":""}`}><td className="p-3">{displaySummary(row)}</td><td className="p-3">{ar?row.company.nameAr:row.company.nameEn}</td><td className="p-3">{moduleLabel(row.module)}</td><td className="p-3 tabular-nums">{row.amount}</td><td className="p-3"><button type="button" className={buttonClass} onClick={()=>setSelected(row)}>{row.status}</button></td></tr>)}</tbody></table></div>
+    {selected&&<aside className="rounded-xl border border-border bg-surface p-4"><h2 className="font-bold">{displaySummary(selected)}</h2><p className="mt-2 text-sm tabular-nums">{t("Amount","المبلغ")}: {selected.amount} SAR</p>
       <h3 className="mt-4 font-semibold">{t("Timeline","سجل الإجراءات")}</h3><ol className="mt-2 space-y-2">{selected.actions.map((action)=><li key={action.id} className="border-s-2 border-brand-gold ps-3 text-sm"><strong>{action.action}</strong><div className="text-muted">{action.actor.fullName}</div>{action.comment&&<p>{action.comment}</p>}</li>)}</ol>
       {selected.status==="PENDING_ACCOUNTANT"&&user?.role==="ACCOUNTANT"&&<button type="button" className={`${buttonClass} mt-4`} onClick={()=>void action("endorse")}>{t("Endorse","اعتماد أولي")}</button>}
       {isAdmin&&(selected.status==="PENDING_ACCOUNTANT"||selected.status==="PENDING_ADMIN")&&<button type="button" className={`${buttonClass} mt-4 bg-brand-gold text-brand-navy`} onClick={()=>void action("approve")}>{t("Final Approve","اعتماد نهائي")}</button>}

@@ -29,7 +29,7 @@ export function DataImportPage(){
     if(!preview.length)return;
     const rows=preview.filter((row)=>row.status==="Valid").map((row)=>row.cells);
     const r=await fetch("/api/imports/commit",{method:"POST",headers:{ "content-type":"application/json" },body:JSON.stringify({companyId,importType,fileName,rows})});
-    if(!r.ok){const b=await r.json() as {error?:string,messageEn?:string,messageAr?:string};setError(ar?b.messageAr||b.error||"SERVER_ERROR":b.messageEn||b.error||"SERVER_ERROR");return;}
+    if(!r.ok){const b=await r.json() as {error?:string,messageEn?:string,messageAr?:string;rowErrors?:{rowIndex:number;errors:string[]}[]};setError(b.rowErrors?.map((row)=>`${t("Row","الصف")} ${row.rowIndex}: ${row.errors.join(" ")}`).join("; ")||(ar?b.messageAr||b.error||"SERVER_ERROR":b.messageEn||b.error||"SERVER_ERROR"));return;}
     setPreview([]);setOpeningCheck(null);setError("");
   }
   function template(){

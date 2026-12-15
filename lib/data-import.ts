@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api";
 import { validSaudiIban } from "@/lib/payroll-wps";
+import { hasPositiveBasicSalary } from "@/lib/employees";
 
 export type ImportType = "EMPLOYEES"|"SUPPLIERS"|"CREDIT_CUSTOMERS"|"OPENING_BALANCES";
 
@@ -32,10 +33,16 @@ export function validateMoney(value:string){
 export function validateImportRow(type:ImportType,row:Record<string,string>) {
   const errors:string[]=[];
   if(type==="EMPLOYEES"){
-    if(!row.code||!row.nameen||!row.namear||!row.shopcode||!row.nationalityid)errors.push("Required employee fields are missing.");
-    if(row.nationalityid&&!validateSaudiId(row.nationalityid))errors.push("Saudi ID / Iqama must contain 10 digits.");
+    const nationalId = row.nationalid || row.nationalityid;
+    if(!row.code||!row.nameen||!row.namear||!row.shopcode||!nationalId)errors.push("Required employee fields are missing.");
+    if(nationalId&&!validateSaudiId(nationalId))errors.push("Saudi ID / Iqama must contain 10 digits.");
     if(row.mobile&&!validateSaudiMobile(row.mobile))errors.push("Saudi mobile must contain 10 digits.");
     if(row.iban&&(!/^SA[0-9A-Z]{22}$/.test(row.iban)||!validSaudiIban(row.iban)))errors.push("IBAN must be a valid Saudi 24-character IBAN.");
+    if(!hasPositiveBasicSalary(row.basic))errors.push("Basic salary must be greater than zero with at most two decimal places.");
+    for (const key of ["housing", "transport", "otherallowance"]) {
+      const amount = row[key] ? validateMoney(row[key]) : null;
+      if (row[key] && (!amount || amount.isNegative())) errors.push(`${key} must be a non-negative amount with at most two decimal places.`);
+    }
   }else if(type==="SUPPLIERS"){
     if(!row.code||!row.nameen||!row.vattrn)errors.push("Required supplier fields are missing.");
     if(row.mobile&&!validateSaudiMobile(row.mobile))errors.push("Saudi mobile must contain 10 digits.");

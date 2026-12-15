@@ -5,6 +5,7 @@ import { assertPeriodOpen } from "@/lib/fiscal-period";
 import { postJournal } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
+import { validateImportRow } from "@/lib/data-import";
 
 export async function POST(request: Request) {
   await connection();
@@ -15,7 +16,18 @@ export async function POST(request: Request) {
     if(!body||typeof body!=="object"||Array.isArray(body))throw new ApiError(400,"INVALID_INPUT");
     const b=body as Record<string,unknown>;
     if(typeof b.companyId!=="string"||!/^[1-9]\d*$/.test(b.companyId)||typeof b.importType!=="string"||!Array.isArray(b.rows))throw new ApiError(400,"INVALID_INPUT");
+    if(!["EMPLOYEES","SUPPLIERS","CREDIT_CUSTOMERS","OPENING_BALANCES"].includes(b.importType))throw new ApiError(400,"INVALID_IMPORT_TYPE");
     const companyId=BigInt(b.companyId),importType=b.importType as "EMPLOYEES"|"SUPPLIERS"|"CREDIT_CUSTOMERS"|"OPENING_BALANCES";
+    if (importType === "EMPLOYEES") {
+      const rowErrors = b.rows.flatMap((row: unknown, index: number) => {
+        if (!row || typeof row !== "object" || Array.isArray(row) || Object.values(row).some((value) => typeof value !== "string")) {
+          return [{ rowIndex: index + 2, errors: ["Employee row must contain text values."] }];
+        }
+        const errors = validateImportRow("EMPLOYEES", row as Record<string, string>);
+        return errors.length ? [{ rowIndex: index + 2, errors }] : [];
+      });
+      if (rowErrors.length) return Response.json({ error: "IMPORT_VALIDATION_FAILED", rowErrors }, { status: 400 });
+    }
     const result=await prisma.$transaction(async(tx)=>{
       let imported=0,skipped=0,jobId:bigint|null=null;
       if(importType==="SUPPLIERS"){
@@ -39,14 +51,14 @@ export async function POST(request: Request) {
       }else if(importType==="EMPLOYEES"){
         for(const raw of b.rows as Record<string,string>[]){
           const row=raw as Record<string,string>;
-          if(!row.code||!row.nameen||!row.namear||!row.shopcode||!row.nationalityid){skipped++;continue;}
+          if(!row.code||!row.nameen||!row.namear||!row.shopcode||!(row.nationalid||row.nationalityid)){skipped++;continue;}
           const shop=await tx.shop.findFirst({where:{companyId,shopCode:row.shopcode},select:{id:true}});
           if(!shop){skipped++;continue;}
           const nationality=await tx.nationality.findFirst({where:{isoCode:"SA"},select:{id:true}});
           const position=await tx.jobPosition.findFirst({where:{isActive:true},select:{id:true}});
           if(!nationality||!position){skipped++;continue;}
           try{
-            await tx.employee.create({data:{empCode:row.code,shopId:shop.id,nameEn:row.nameen,nameAr:row.namear,nationalityId:nationality.id,jobPositionId:position.id,phoneCode:"+966",phone:row.mobile||"",nationalIdNo:row.nationalityid,bankIban:row.iban||null,bankShortCode:row.bankcode||null,joiningDate:row.joiningdate?new Date(`${row.joiningdate}T00:00:00.000Z`):null,isSaudiNational:row.saudi==="true"||row.saudi==="1",gosiExcluded:false,approvalStatus:"APPROVED",submittedBy:BigInt(user.id),basicSalary:new Prisma.Decimal(row.basic||"0"),housingAllowance:new Prisma.Decimal(row.housing||"0"),otherAllowances:new Prisma.Decimal(row.otherallowance||"0")}});
+            await tx.employee.create({data:{empCode:row.code,shopId:shop.id,nameEn:row.nameen,nameAr:row.namear,nationalityId:nationality.id,jobPositionId:position.id,phoneCode:"+966",phone:row.mobile||"",nationalIdNo:row.nationalid||row.nationalityid,bankIban:row.iban||null,bankShortCode:row.bankcode||null,joiningDate:row.joiningdate?new Date(`${row.joiningdate}T00:00:00.000Z`):null,isSaudiNational:row.saudi==="true"||row.saudi==="1",gosiExcluded:false,approvalStatus:"APPROVED",submittedBy:BigInt(user.id),basicSalary:new Prisma.Decimal(row.basic),housingAllowance:new Prisma.Decimal(row.housing||"0"),transportAllowance:new Prisma.Decimal(row.transport||"0"),otherAllowances:new Prisma.Decimal(row.otherallowance||"0")}});
             imported++;
           }catch(error){if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2002"){skipped++;continue;}throw error;}
         }

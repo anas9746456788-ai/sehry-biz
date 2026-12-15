@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Prisma } from "@prisma/client";
 import { calculateGosi, validateWpsReconciliation } from "../lib/gosi";
 import { validSaudiIban } from "../lib/payroll-wps";
-import { parseCsv, validateMoney } from "../lib/data-import";
+import { parseCsv, validateImportRow, validateMoney } from "../lib/data-import";
 
 test("GOSI Saudi, non-Saudi, cap and excluded calculations",()=>{
   const config={saudiEmployeeGosiRate:new Prisma.Decimal("9.75"),saudiEmployerGosiRate:new Prisma.Decimal("11.75"),nonSaudiEmployerGosiRate:new Prisma.Decimal("2"),gosiWageCap:new Prisma.Decimal("45000")};
@@ -29,6 +29,16 @@ test("WPS validator, Saudi IBAN and opening balance debit-credit math",()=>{
   assert.equal(rows.length,2);
   const debit=validateMoney("100")!,credit=validateMoney("100")!;
   assert.equal(debit.equals(credit),true);
+});
+
+test("employee import preview requires a positive basic salary",()=>{
+  const row = { code: "EMP-1000", nameen: "Test", namear: "اختبار", shopcode: "S1", nationalityid: "1234567890", basic: "1.00" };
+  assert.deepEqual(validateImportRow("EMPLOYEES", row), []);
+  assert.deepEqual(validateImportRow("EMPLOYEES", { ...row, nationalid: row.nationalityid, nationalityid: "" }), []);
+  for (const basic of ["", "0", "-500", "NaN", "0.001"]) {
+    assert.ok(validateImportRow("EMPLOYEES", { ...row, basic }).some((error) => error.includes("Basic salary")));
+  }
+  assert.ok(validateImportRow("EMPLOYEES", { ...row, housing: "-1" }).some((error) => error.includes("housing")));
 });
 
 test("Upgrade 7 audit action literals fit 20 characters",()=>{

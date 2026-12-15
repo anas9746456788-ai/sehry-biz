@@ -33,7 +33,7 @@ export function normalizeSaudiPlateLetter(value: string): string | null {
 }
 
 export function parseSaudiPlate(value: string): SaudiPlate | null {
-  const compact = value.trim().replace(/[\u0660-\u0669]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+  const compact = value.trim().replace(/ـ/g, "").replace(/[\u0660-\u0669]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
   const match = compact.match(/^([0-9]{1,4})\s*[-\s]?\s*([A-Za-zأبحدرسصطعقكلمنهـوى]{3})$/);
   if (!match) return null;
   const englishLetters = [...match[2]].map(normalizeSaudiPlateLetter).join("");
@@ -46,8 +46,10 @@ export function parseSaudiPlate(value: string): SaudiPlate | null {
 export function formatSaudiPlate(digits: string, letters: string): SaudiPlate | null {
   const normalizedDigits = normalizePlateDigits(digits);
   if (!normalizedDigits) return null;
-  const normalizedEnglish = [...letters].map(normalizeSaudiPlateLetter).filter((letter): letter is string => Boolean(letter));
-  if (normalizedEnglish.length !== 3) return null;
+  const characters = [...letters.replace(/[\sـ]/g, "")];
+  if (characters.length !== 3) return null;
+  const normalizedEnglish = characters.map(normalizeSaudiPlateLetter);
+  if (normalizedEnglish.some((letter) => !letter)) return null;
   const englishLetters = normalizedEnglish.join("");
   const arabicLetters = [...englishLetters].map((letter) => ENGLISH_TO_ARABIC.get(letter)!).join("");
   return { digits: normalizedDigits, englishLetters, arabicLetters };

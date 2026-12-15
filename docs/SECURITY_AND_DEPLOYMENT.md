@@ -89,6 +89,8 @@ The separate legacy `tests/payroll-preview-api.test.ts` flow also performs succe
 
 The Windows PowerShell scripts use Windows OpenSSH and PostgreSQL client tools. They connect as a restricted SSH account, execute `pg_dump` inside the private database container, copy a custom-format dump and uploads tarball to the PC, verify both archives, record SHA-256 checksums, and rotate successful backup folders.
 
+Docker mode archives `/app/storage/uploads` from the running Compose app container, which is backed by the `uploads` named volume. It fails if the container cannot be read instead of silently backing up a different host directory. An empty uploads archive raises a warning; verify whether the deployment actually has uploaded files. For a non-Docker deployment, use `-DeploymentMode Local`; the remote SSH account must have `pg_dump` connection settings and credentials configured, and uploads must be in `storage/uploads` under the deployment directory.
+
 1. Install Windows OpenSSH Client and PostgreSQL client tools compatible with the deployed PostgreSQL major version.
 2. Configure a dedicated SSH key and verify the VM host key fingerprint through a trusted channel before adding it to the current Windows user's `known_hosts`. The script uses `StrictHostKeyChecking=yes`.
 3. Set these **user-level** environment variables for the Windows account that runs the scheduled task. Docker Compose access on the VM is effectively privileged; protect this SSH key and restrict its source IP:

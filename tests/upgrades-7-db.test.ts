@@ -1,11 +1,65 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { hash } from "bcryptjs";
 import { prisma } from "../lib/prisma";
 import { calculateGosi } from "../lib/gosi";
 import { assertPeriodOpen } from "../lib/fiscal-period";
 
 class Rollback extends Error {}
+
+test("employee import commit rejects invalid salaries before creating staff", { skip: !process.env.UPGRADE7_API_TEST_URL }, async () => {
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
+  const password = `Import-${suffix}!`;
+  const userIds: bigint[] = [];
+  const code = `U7I-${suffix}`;
+  try {
+    const company = await prisma.company.findFirstOrThrow({ orderBy: { companySlot: "asc" } });
+    const role = await prisma.role.findUniqueOrThrow({ where: { roleCode: "FULL_ACCESS_ADMIN" } });
+    const user = await prisma.user.create({ data: { username: `u7import-${suffix}`, fullName: "Import test", passwordHash: await hash(password, 10), roleId: role.id } });
+    userIds.push(user.id);
+    const base = process.env.UPGRADE7_API_TEST_URL!;
+    const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: user.username, password }) });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    const row = { code, nameen: "Import test", namear: "اختبار", shopcode: "TEST", nationalid: "1234567890", basic: "0" };
+    const form = new FormData();
+    form.set("companyId", company.id.toString()); form.set("importType", "EMPLOYEES");
+    form.set("file", new File([`code,nameEn,nameAr,shopCode,nationalId,basic\n${code},Import test,اختبار,TEST,1234567890,0\n`], "employees.csv", { type: "text/csv" }));
+    const previewResponse = await fetch(`${base}/api/imports/preview`, { method: "POST", headers: { Cookie: cookie }, body: form });
+    assert.equal(previewResponse.status, 200);
+    const preview = await previewResponse.json() as { preview: { status: string; errors: string[] }[] };
+    assert.equal(preview.preview[0].status, "Error");
+    assert.ok(preview.preview[0].errors.some((error) => error.includes("Basic salary")));
+    for (const basic of ["", "0", "-500"]) {
+      const response: Response = await fetch(`${base}/api/imports/commit`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ companyId: company.id.toString(), importType: "EMPLOYEES", rows: [{ ...row, basic }] }) });
+      assert.equal(response.status, 400);
+      const result = await response.json() as { rowErrors: { rowIndex: number; errors: string[] }[] };
+      assert.equal(result.rowErrors[0].rowIndex, 2);
+      assert.ok(result.rowErrors[0].errors.some((error) => error.includes("Basic salary")));
+      assert.equal(await prisma.employee.count({ where: { empCode: code } }), 0);
+    }
+    for (const roleCode of ["ACCOUNTANT", "SHOP_MANAGER"]) {
+      const restrictedRole = await prisma.role.findUniqueOrThrow({ where: { roleCode } });
+      const restricted = await prisma.user.create({ data: { username: `u7${roleCode}-${suffix}`, fullName: "Import RBAC test", passwordHash: await hash(password, 10), roleId: restrictedRole.id } });
+      userIds.push(restricted.id);
+      const restrictedLogin = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: restricted.username, password }) });
+      assert.equal(restrictedLogin.status, 200);
+      const restrictedCookie = restrictedLogin.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(restrictedCookie);
+      const response: Response = await fetch(`${base}/api/imports/commit`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: restrictedCookie },
+        body: JSON.stringify({ companyId: company.id.toString(), importType: "EMPLOYEES", rows: [row] }) });
+      assert.equal(response.status, 403);
+    }
+  } finally {
+    if (userIds.length) {
+      await prisma.dataImportJob.deleteMany({ where: { importedById: { in: userIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    }
+  }
+});
 
 test("Upgrade 7 PostgreSQL rollback-isolated GOSI/import/custom fields",{skip:!process.env.UPGRADE7_DB_TEST},async()=>{
   const suffix=randomUUID().replaceAll("-","").slice(0,10);

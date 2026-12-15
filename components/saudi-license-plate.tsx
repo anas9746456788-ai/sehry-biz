@@ -31,11 +31,13 @@ export function SaudiPlateInput({
   valueAr,
   onChange,
   ar,
+  preserveLegacy = false,
 }: {
   valueEn: string;
   valueAr: string;
   onChange: (english: string, arabic: string) => void;
   ar: boolean;
+  preserveLegacy?: boolean;
 }) {
   const parsed = useMemo(() => plateFromValues(valueEn, valueAr), [valueEn, valueAr]);
   const initialDigits = parsed?.digits ?? "";
@@ -43,6 +45,9 @@ export function SaudiPlateInput({
   const [digits, setDigits] = useState(initialDigits);
   const [letters, setLetters] = useState<string[]>(initialLetters);
   const [hint, setHint] = useState("");
+  const [original] = useState(() => ({ valueEn, valueAr }));
+  const legacy = preserveLegacy && !plateFromValues(original.valueEn, original.valueAr) && Boolean(original.valueEn || original.valueAr);
+  const [replacingLegacy, setReplacingLegacy] = useState(false);
   const letterRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const sync = (nextDigits: string, nextLetters: string[]) => {
@@ -76,7 +81,7 @@ export function SaudiPlateInput({
   function handlePaste(event: ClipboardEvent<HTMLInputElement>, startIndex: number) {
     event.preventDefault();
     const pasted = event.clipboardData.getData("text");
-    const chars = [...pasted.replace(/[\s/\-]/g, "")].slice(0, 3 - startIndex);
+    const chars = [...pasted.replace(/[\s/\-ـ]/g, "")].slice(0, 3 - startIndex);
     if (!chars.length) return;
     const next = [...letters];
     for (let offset = 0; offset < chars.length; offset++) {
@@ -92,6 +97,12 @@ export function SaudiPlateInput({
   }
 
   const plate = formatSaudiPlate(digits, letters.join(""));
+  if (legacy && !replacingLegacy) return <div className="space-y-2">
+    <p dir="auto" className="break-words font-medium">{original.valueEn} / {original.valueAr}</p>
+    <button type="button" className="rounded border border-border px-3 py-2 text-sm" onClick={() => setReplacingLegacy(true)}>
+      {ar ? "استبدال اللوحة" : "Replace plate"}
+    </button>
+  </div>;
   return <div className="space-y-3">
     <div className="flex flex-wrap items-end gap-3" dir="ltr">
       <label className="grid gap-1 text-sm font-medium">{ar ? "الأرقام" : "Digits"}
@@ -112,5 +123,8 @@ export function SaudiPlateInput({
     </div>
     {hint && <p role="status" className="text-sm text-status-warning">{hint}</p>}
     <div><SaudiPlateBadge plate={plate} /></div>
+    {legacy && <button type="button" className="rounded border border-border px-3 py-2 text-sm" onClick={() => {
+      onChange(original.valueEn, original.valueAr); setDigits(""); setLetters(["", "", ""]); setHint(""); setReplacingLegacy(false);
+    }}>{ar ? "الاحتفاظ باللوحة السابقة" : "Keep existing plate"}</button>}
   </div>;
 }

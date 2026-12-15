@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
   [ValidateRange(1, 3650)]
-  [int]$RetentionDays = 30
+  [int]$RetentionDays = 30,
+  [ValidateSet("Docker", "Local")]
+  [string]$DeploymentMode = "Docker"
 )
 
 $ErrorActionPreference = "Stop"
@@ -66,15 +68,27 @@ function Copy-RemoteFile([string]$RemotePath, [string]$LocalPath) {
   }
 }
 
+function Test-UploadsArchiveHasFiles([string[]]$Entries) {
+  return @($Entries | Where-Object { $_ -notmatch '/$' -and $_ -notin @('.', './') }).Count -gt 0
+}
+
 try {
   New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
   New-Item -ItemType Directory -Path $tempDir | Out-Null
 
-  $dumpCommand = 'cd {0} && docker compose exec -T db sh -lc ''pg_dump --format=custom --no-owner --no-acl --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'' > {1}' -f $remoteDir, $remoteDump
+  $dumpCommand = if ($DeploymentMode -eq "Docker") {
+    'cd {0} && docker compose exec -T db sh -lc ''pg_dump --format=custom --no-owner --no-acl --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'' > {1}' -f $remoteDir, $remoteDump
+  } else {
+    'cd {0} && pg_dump --format=custom --no-owner --no-acl > {1}' -f $remoteDir, $remoteDump
+  }
   $remoteFilesCreated = $true
   Invoke-RemoteCommand $dumpCommand
 
-  $uploadsCommand = 'cd {0} && test -d storage/uploads && tar -C storage/uploads -czf {1} .' -f $remoteDir, $remoteUploads
+  $uploadsCommand = if ($DeploymentMode -eq "Docker") {
+    'cd {0} && docker compose exec -T app tar -C /app/storage/uploads -czf - . > {1}' -f $remoteDir, $remoteUploads
+  } else {
+    'cd {0} && test -d storage/uploads && tar -C storage/uploads -czf {1} .' -f $remoteDir, $remoteUploads
+  }
   Invoke-RemoteCommand $uploadsCommand
 
   $databaseFile = Join-Path $tempDir "database.dump"
@@ -89,14 +103,18 @@ try {
   if ($LASTEXITCODE -ne 0) {
     throw "The PostgreSQL dump failed its archive integrity check."
   }
-  & $tar -tzf $uploadsFile | Out-Null
+  $uploadEntries = @(& $tar -tzf $uploadsFile)
   if ($LASTEXITCODE -ne 0) {
     throw "The uploads archive failed its integrity check."
+  }
+  if (-not (Test-UploadsArchiveHasFiles $uploadEntries)) {
+    Write-Warning "The uploads archive contains no files. Verify that the selected deployment source is correct."
   }
 
   $manifest = @{
     createdAtUtc = [DateTime]::UtcNow.ToString("o")
     backupHost = $hostName
+    deploymentMode = $DeploymentMode
     files = @(
       @{ name = "database.dump"; bytes = (Get-Item -LiteralPath $databaseFile).Length; sha256 = (Get-FileHash -LiteralPath $databaseFile -Algorithm SHA256).Hash },
       @{ name = "uploads.tar.gz"; bytes = (Get-Item -LiteralPath $uploadsFile).Length; sha256 = (Get-FileHash -LiteralPath $uploadsFile -Algorithm SHA256).Hash }

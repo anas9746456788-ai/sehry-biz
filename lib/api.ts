@@ -159,6 +159,7 @@ export function apiError(error: unknown): Response {
   if (error instanceof AuthError) return Response.json({ error: error.message }, { status: error.status });
   if (error instanceof ApiError) {
     const bilingual: Record<string,{en:string;ar:string}> = {
+      INVALID_PENDING_ALLOCATIONS:{en:"Payment allocations are missing or invalid. Review the payment before approving.",ar:"توزيعات الدفعة مفقودة أو غير صالحة. يرجى مراجعة الدفعة قبل الاعتماد."},
       SALARY_REQUIRED:{en:"Salary is required. Enter a valid Basic Salary greater than 0 before approving this employee.",ar:"الراتب الأساسي مطلوب. يرجى إدخال راتب أساسي صحيح أكبر من صفر قبل اعتماد الموظف."},
       PERIOD_LOCKED:{en:"This fiscal period is locked. The transaction cannot be saved.",ar:"هذه الفترة المالية مقفلة. لا يمكن حفظ العملية."},
       PERIOD_NOT_READY:{en:"Complete the period readiness checklist before locking.",ar:"أكمل قائمة جاهزية الفترة قبل القفل."},

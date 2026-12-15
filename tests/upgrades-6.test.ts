@@ -3,7 +3,7 @@ import test from "node:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Prisma } from "@prisma/client";
-import { approvalTransition } from "../lib/approvals";
+import { approvalTransition, parsePendingPaymentAllocations, paymentApprovalSummary } from "../lib/approvals";
 
 test("Approval state-machine transitions enforce role boundaries",()=>{
   assert.equal(approvalTransition("PENDING_ACCOUNTANT","ENDORSE","ACCOUNTANT"),"PENDING_ADMIN");
@@ -12,6 +12,37 @@ test("Approval state-machine transitions enforce role boundaries",()=>{
   assert.equal(approvalTransition("PENDING_ACCOUNTANT","REJECT","ACCOUNTANT"),"REJECTED");
   assert.throws(()=>approvalTransition("PENDING_ADMIN","APPROVE","ACCOUNTANT"),(error)=>error instanceof Error && "status" in error && error.status===403);
   assert.throws(()=>approvalTransition("APPROVED","APPROVE","FULL_ACCESS_ADMIN"),(error)=>error instanceof Error && "status" in error && error.status===409);
+});
+
+test("pending payment allocations must be valid and match the payment total",()=>{
+  const total = new Prisma.Decimal("30.00");
+  const valid = JSON.stringify({ allocations: [{ billId: "12", allocatedAmount: "10.00" }, { billId: "13", allocatedAmount: "20.00" }] });
+  assert.deepEqual(parsePendingPaymentAllocations(valid, "OUTGOING_AP", total), [
+    { billId: "12", allocatedAmount: "10.00" }, { billId: "13", allocatedAmount: "20.00" },
+  ]);
+  assert.deepEqual(parsePendingPaymentAllocations({ allocations: [{ billId: "12", creditInvoiceId: null, allocatedAmount: "30" }] }, "OUTGOING_AP", total),
+    [{ billId: "12", allocatedAmount: "30.00" }]);
+  assert.deepEqual(parsePendingPaymentAllocations({ allocations: [{ creditInvoiceId: "21", allocatedAmount: "30" }] }, "INCOMING_AR", total),
+    [{ creditInvoiceId: "21", allocatedAmount: "30.00" }]);
+  for (const payload of ["{\"allocations\":[", "{}", '{"allocations":[]}',
+    '{"allocations":[{"creditInvoiceId":"12","allocatedAmount":"30"}]}',
+    '{"allocations":[{"billId":"12","creditInvoiceId":"13","allocatedAmount":"30"}]}',
+    '{"allocations":[{"billId":"12","allocatedAmount":"-30"}]}']) {
+    assert.throws(() => parsePendingPaymentAllocations(payload, "OUTGOING_AP", total),
+      (error: unknown) => error instanceof Error && "code" in error && error.code === "INVALID_PENDING_ALLOCATIONS");
+  }
+  assert.throws(() => parsePendingPaymentAllocations(valid, "OUTGOING_AP", new Prisma.Decimal("31")));
+});
+
+test("payment summaries preserve short legacy payloads and fail closed for long ones",()=>{
+  const short = [{ billId: "1", allocatedAmount: "1.00" }];
+  assert.deepEqual(parsePendingPaymentAllocations(paymentApprovalSummary(BigInt(1), short), "OUTGOING_AP", new Prisma.Decimal(1)), short);
+  const long = Array.from({ length: 30 }, (_, index) => ({ billId: String(index + 1), allocatedAmount: "1.00" }));
+  const fallback = paymentApprovalSummary(BigInt(1), long);
+  assert.ok(fallback.length <= 500);
+  const legacyParsed = JSON.parse(fallback) as { allocations: { allocatedAmount: string }[] };
+  assert.equal(new Prisma.Decimal(legacyParsed.allocations[0].allocatedAmount).lte(0), true);
+  assert.throws(() => parsePendingPaymentAllocations(fallback, "OUTGOING_AP", new Prisma.Decimal(30)));
 });
 
 test("Alert thresholds evaluate at inclusive boundaries",()=>{

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SaudiPlateInput } from "../components/saudi-license-plate";
 import {
   SAUDI_PLATE_LETTERS,
   formatSaudiPlate,
@@ -50,6 +53,9 @@ test("English and Arabic legacy values parse into one normalized plate", () => {
   assert.deepEqual(parseSaudiPlate("١٢٣٤ أبد"), {
     digits: "1234", englishLetters: "ABD", arabicLetters: "أبد",
   });
+  assert.deepEqual(parseSaudiPlate("١٢٣٤ هـبد"), {
+    digits: "1234", englishLetters: "HBD", arabicLetters: "هـبد",
+  });
   assert.deepEqual(plateFromValues("1234 ABD", "١٢٣٤ أبد"), {
     digits: "1234", englishLetters: "ABD", arabicLetters: "أبد",
   });
@@ -59,6 +65,18 @@ test("invalid letters and malformed values are rejected", () => {
   for (const invalid of ["C", "F", "I", "M", "O", "P", "Q", "W", "Y", "ج"])
     assert.equal(normalizeSaudiPlateLetter(invalid), null);
   assert.equal(formatSaudiPlate("1234", "ABC"), null);
+  assert.equal(formatSaudiPlate("1234", "ABCD"), null);
+  assert.deepEqual(formatSaudiPlate("1234", "هـبد"), { digits: "1234", englishLetters: "HBD", arabicLetters: "هـبد" });
   assert.equal(parseSaudiPlate("DEMO 7100"), null);
   assert.equal(plateFromValues("DEMO 7100", "تجريبي 7100"), null);
+});
+
+test("legacy plates remain visible and editable without required replacement fields", () => {
+  const legacy = renderToStaticMarkup(createElement(SaudiPlateInput, { valueEn: "DEMO 7100", valueAr: "تجريبي 7100", ar: false,
+    preserveLegacy: true, onChange: () => undefined }));
+  assert.match(legacy, /DEMO 7100/);
+  assert.match(legacy, /Replace plate/);
+  assert.doesNotMatch(legacy, /<input/);
+  const create = renderToStaticMarkup(createElement(SaudiPlateInput, { valueEn: "", valueAr: "", ar: false, onChange: () => undefined }));
+  assert.equal((create.match(/required=""/g) ?? []).length, 4);
 });

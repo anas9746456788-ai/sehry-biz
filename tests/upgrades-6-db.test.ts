@@ -1,13 +1,94 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
-import { resolveApprovalSubmission, approvalTransition } from "../lib/approvals";
+import { resolveApprovalSubmission, approvalTransition, parsePendingPaymentAllocations, applyPendingPaymentAllocations } from "../lib/approvals";
 import { assertPeriodOpen } from "../lib/fiscal-period";
 import { postExpense } from "../lib/accounting";
 
 class Rollback extends Error {}
+
+test("malformed pending payment approval fails without posting", { skip: !process.env.UPGRADE6_API_TEST_URL }, async () => {
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
+  const password = `Payment-${suffix}!`;
+  let userId: bigint | undefined, paymentId: bigint | undefined, requestId: bigint | undefined;
+  try {
+    const [company, supplier, role] = await Promise.all([
+      prisma.company.findFirstOrThrow(), prisma.supplier.findFirstOrThrow({ where: { status: "ACTIVE" } }),
+      prisma.role.findUniqueOrThrow({ where: { roleCode: "FULL_ACCESS_ADMIN" } }),
+    ]);
+    const user = await prisma.user.create({ data: { username: `u6bad-${suffix}`, fullName: "Malformed payment test", roleId: role.id, passwordHash: await hash(password, 10) } });
+    userId = user.id;
+    const payment = await prisma.partyPayment.create({ data: { companyId: company.id, supplierId: supplier.id, direction: "OUTGOING_AP",
+      paymentDate: new Date("2090-01-01T00:00:00Z"), amount: "10", paymentMethod: "CASH", recordedById: user.id, approvalStatus: "PENDING_ADMIN" } });
+    paymentId = payment.id;
+    const request = await prisma.approvalRequest.create({ data: { companyId: company.id, module: "PARTY_PAYMENT", recordId: payment.id,
+      amount: "10", summaryText: '{"allocations":[', requestedById: user.id, status: "PENDING_ADMIN" } });
+    requestId = request.id;
+    const base = process.env.UPGRADE6_API_TEST_URL!;
+    const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: user.username, password }) });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    const response = await fetch(`${base}/api/approvals/${request.id}/approve`, { method: "POST", headers: { Cookie: cookie } });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json() as { error: string }).error, "INVALID_PENDING_ALLOCATIONS");
+    assert.equal((await prisma.partyPayment.findUniqueOrThrow({ where: { id: payment.id } })).approvalStatus, "PENDING_ADMIN");
+    assert.equal((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: request.id } })).status, "PENDING_ADMIN");
+    assert.equal(await prisma.partyPaymentAllocation.count({ where: { partyPaymentId: payment.id } }), 0);
+    assert.equal(await prisma.journalEntry.count({ where: { refTable: "party_payments", refId: payment.id } }), 0);
+  } finally {
+    if (requestId) await prisma.approvalRequest.deleteMany({ where: { id: requestId } });
+    if (paymentId) await prisma.partyPayment.deleteMany({ where: { id: paymentId } });
+    if (userId) await prisma.user.deleteMany({ where: { id: userId } });
+  }
+});
+
+test("pending payment allocations remain lossless beyond the summary limit", { skip: !process.env.UPGRADE6_DB_TEST }, async () => {
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
+  await assert.rejects(prisma.$transaction(async (tx) => {
+    const company = await tx.company.findFirstOrThrow({ orderBy: { companySlot: "asc" } });
+    const role = await tx.role.findUniqueOrThrow({ where: { roleCode: "ACCOUNTANT" } });
+    const user = await tx.user.create({ data: { username: `u6pay-${suffix}`, fullName: "Payment approval test", passwordHash: "x", roleId: role.id } });
+    const category = await tx.shopCategory.findFirstOrThrow();
+    const shop = await tx.shop.create({ data: { shopCode: `P${suffix}`, companyId: company.id, categoryId: category.id, nameEn: "Payment test", nameAr: "اختبار", settlementType: "OWN_STORE" } });
+    const supplier = await tx.supplier.create({ data: { nameEn: `Payment supplier ${suffix}`, vatTrn: `9${suffix.padEnd(14, "0")}` } });
+    await tx.approvalWorkflowRule.upsert({ where: { companyId_module: { companyId: company.id, module: "PARTY_PAYMENT" } },
+      update: { minAmountThreshold: "0", isActive: true },
+      create: { companyId: company.id, module: "PARTY_PAYMENT", minAmountThreshold: "0", isActive: true } });
+    const bills = [];
+    for (let index = 0; index < 30; index++) {
+      bills.push(await tx.purchaseBill.create({ data: { companyId: company.id, shopId: shop.id, supplierId: supplier.id,
+        billNumber: `P${suffix}-${index}`, billDate: new Date("2026-01-01T00:00:00Z"), amountExclTax: "1", taxAmount: "0", totalAmount: "1",
+        paymentMethod: "CREDIT", paidAmount: "0", balanceDue: "1", paymentStatus: "UNPAID", createdBy: user.id } }));
+    }
+    const allocations = bills.map((bill) => ({ billId: bill.id.toString(), allocatedAmount: "1.00" }));
+    assert.ok(JSON.stringify({ allocations }).length > 500);
+    const payment = await tx.partyPayment.create({ data: { companyId: company.id, shopId: shop.id, supplierId: supplier.id,
+      direction: "OUTGOING_AP", paymentDate: new Date("2026-01-01T00:00:00Z"), amount: "30", paymentMethod: "CASH", recordedById: user.id, approvalStatus: "PENDING_ADMIN" } });
+    const resolution = await resolveApprovalSubmission(tx, { submitterRole: "ACCOUNTANT", companyId: company.id, shopId: shop.id,
+      module: "PARTY_PAYMENT", recordId: payment.id, amount: new Prisma.Decimal(30), summaryText: "Payment test",
+      paymentAllocations: allocations, requestedById: user.id });
+    assert.ok(resolution.requestId);
+    const audit = await tx.auditLog.findFirstOrThrow({ where: { tableName: "approval_requests", recordId: resolution.requestId, action: "APPR_SUBMIT" } });
+    assert.deepEqual(parsePendingPaymentAllocations(audit.newValuesJson, "OUTGOING_AP", new Prisma.Decimal(30)), allocations);
+    const request = await tx.approvalRequest.findUniqueOrThrow({ where: { id: resolution.requestId } });
+    await applyPendingPaymentAllocations(tx, request, payment);
+    assert.equal(await tx.partyPaymentAllocation.count({ where: { partyPaymentId: payment.id } }), 30);
+    assert.equal(await tx.purchaseBill.count({ where: { id: { in: bills.map((bill) => bill.id) }, paymentStatus: "PAID" } }), 30);
+    const malformedPayment = await tx.partyPayment.create({ data: { companyId: company.id, shopId: shop.id, supplierId: supplier.id,
+      direction: "OUTGOING_AP", paymentDate: new Date("2026-01-01T00:00:00Z"), amount: "1", paymentMethod: "CASH", recordedById: user.id, approvalStatus: "PENDING_ADMIN" } });
+    const malformed = await tx.approvalRequest.create({ data: { companyId: company.id, shopId: shop.id, module: "PARTY_PAYMENT", recordId: malformedPayment.id,
+      amount: "1", summaryText: '{"allocations":[', requestedById: user.id, status: "PENDING_ADMIN" } });
+    await assert.rejects(applyPendingPaymentAllocations(tx, malformed, malformedPayment), (error: unknown) =>
+      error instanceof Error && "code" in error && error.code === "INVALID_PENDING_ALLOCATIONS");
+    assert.equal(await tx.partyPaymentAllocation.count({ where: { partyPaymentId: malformedPayment.id } }), 0);
+    assert.equal(await tx.journalEntry.count({ where: { refTable: "party_payments", refId: malformedPayment.id } }), 0);
+    throw new Rollback();
+  }, { timeout: 60000 }), Rollback);
+});
 
 test("Upgrade 6 PostgreSQL rollback-isolated approval workflow",{skip:!process.env.UPGRADE6_DB_TEST},async()=>{
   const suffix=randomUUID().replaceAll("-","").slice(0,10);

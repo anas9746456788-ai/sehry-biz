@@ -144,7 +144,7 @@ export function VehiclesPage() {
           {["ACTIVE", "MAINTENANCE", "INACTIVE"].map((s) => <option key={s} value={s}>{statusText(s, ar)}</option>)}</select></label>
         <div className="sm:col-span-2">
           <span className="mb-2 block text-sm font-medium">{t("Saudi license plate", "لوحة المركبة السعودية")}</span>
-          <SaudiPlateInput key={editing ?? "new-vehicle"} valueEn={form.numberPlateEn} valueAr={form.numberPlateAr} ar={ar}
+          <SaudiPlateInput key={editing ?? "new-vehicle"} valueEn={form.numberPlateEn} valueAr={form.numberPlateAr} ar={ar} preserveLegacy={Boolean(editing)}
             onChange={(english, arabic) => setForm({ ...form, numberPlateEn: english, numberPlateAr: arabic })} />
         </div>
         <label>{t("Driver", "السائق")}<select className={inputClass} value={form.driverEmpId} onChange={(e) => setForm({ ...form, driverEmpId: e.target.value })}>

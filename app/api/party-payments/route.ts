@@ -7,7 +7,7 @@ import { postPartyPayment } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { jsonResponse } from "@/lib/serialize";
 import { assertPeriodOpen } from "@/lib/fiscal-period";
-import { resolveApprovalSubmission } from "@/lib/approvals";
+import { parsePendingPaymentAllocations, paymentApprovalSummary, resolveApprovalSubmission } from "@/lib/approvals";
 
 export async function GET(request: Request) {
   await connection();
@@ -52,6 +52,7 @@ export async function POST(request: Request) {
             (typeof item.creditInvoiceId === "string" && /^[1-9]\d*$/.test(item.creditInvoiceId)))) throw new ApiError(400, "INVALID_ALLOCATION");
     }
     if (!allocationSum.equals(amount)) throw new ApiError(400, "ALLOCATION_MISMATCH");
+    const pendingAllocations = parsePendingPaymentAllocations({ allocations }, body.direction, amount);
 
     const result = await prisma.$transaction(async (tx) => {
       await assertPeriodOpen(tx, companyId, date);
@@ -82,11 +83,7 @@ export async function POST(request: Request) {
       } });
       const approval=await resolveApprovalSubmission(tx,{
         submitterRole:user.role,companyId,shopId,module:"PARTY_PAYMENT",recordId:payment.id,amount,
-        summaryText:JSON.stringify({description:`Party payment ${payment.id}`,allocations:allocations.map((item)=>({
-          billId:typeof item.billId==="string"?item.billId:undefined,
-          creditInvoiceId:typeof item.creditInvoiceId==="string"?item.creditInvoiceId:undefined,
-          allocatedAmount:String(item.allocatedAmount),
-        }))}),requestedById:BigInt(user.id),
+        summaryText:paymentApprovalSummary(payment.id,pendingAllocations),paymentAllocations:pendingAllocations,requestedById:BigInt(user.id),
       });
       if(approval.status!== "APPROVED"){
         await tx.partyPayment.update({where:{id:payment.id},data:{approvalStatus:approval.status}});
