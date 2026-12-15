@@ -8,3 +8,9 @@ storage/uploads
 deploy/production.env
 *.tsbuildinfo
 npm-debug.log*
+*.dump
+*.sql.gz
+*.tar.gz
+*.log
+backups
+shehry-restore-drill

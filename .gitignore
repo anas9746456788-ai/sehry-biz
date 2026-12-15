@@ -42,3 +42,11 @@ next-env.d.ts
 
 /app/generated/prisma
 /storage/uploads/
+
+# database dumps, archives, logs and local backup/restore-drill folders
+*.dump
+*.sql.gz
+*.tar.gz
+*.log
+/backups/
+shehry-restore-drill/

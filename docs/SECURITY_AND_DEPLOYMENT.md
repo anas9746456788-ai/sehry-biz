@@ -72,6 +72,7 @@ The separate legacy `tests/payroll-preview-api.test.ts` flow also performs succe
    export BOOTSTRAP_ADMIN_USERNAME="your-admin-name"
    export BOOTSTRAP_ADMIN_FULL_NAME="System Administrator"
    read -rsp "New admin password: " BOOTSTRAP_ADMIN_PASSWORD; echo
+   export BOOTSTRAP_ADMIN_PASSWORD
    docker compose run --rm -e BOOTSTRAP_ADMIN_USERNAME -e BOOTSTRAP_ADMIN_FULL_NAME \
      -e BOOTSTRAP_ADMIN_PASSWORD migrate npx tsx prisma/bootstrap-admin.ts
    unset BOOTSTRAP_ADMIN_PASSWORD
@@ -83,7 +84,7 @@ The separate legacy `tests/payroll-preview-api.test.ts` flow also performs succe
 
 ### Data and recovery
 
-- PostgreSQL data is in the `postgres_data` named volume; uploaded files are in the `uploads` volume. Back up both. Do not remove volumes during routine deployments.
+- PostgreSQL data is in the `postgres_data` named volume, mounted at `/var/lib/postgresql` (the PostgreSQL 18+ image layout; the cluster lives in a versioned subdirectory such as `/var/lib/postgresql/19/docker`); uploaded files are in the `uploads` volume. Back up both. Do not remove volumes during routine deployments.
 - Build and deploy from the checked-out release. Review pending migrations before deploying; the production workflow uses `prisma migrate deploy` and never runs `prisma db push`.
 - Test restores against an isolated VM/database before using them for recovery. Restore the SQL archive and uploads together; the filesystem and database cannot be snapshotted atomically by this script.
 
