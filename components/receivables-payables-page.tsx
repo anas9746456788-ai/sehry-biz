@@ -99,7 +99,7 @@ export function ReceivablesPayablesPage() {
         <button type="button" className={buttonClass} onClick={()=>exportExcel("AP-aging",[data.apAging])}>{t("Export Excel","تصدير Excel")}</button>
         <button type="button" className={buttonClass} onClick={()=>exportToPdf()}>{t("Print","طباعة")}</button>
       </div>
-      <PrintLayout title={t("A/P & A/R Aging","تقادم الذمم الدائنة والمدينة")} subtitle={t("As of","حتى")} signatures={true}>
+      <PrintLayout title={t("A/P & A/R Aging","تقادم الذمم الدائنة والمدينة")} subtitle={`${t("As of","حتى")} ${data.asOfDate || asOf}`} signatures={true}>
         <PrintSummary items={[
           {label:t("A/P","ذمم دائنة"),value:data.kpis.totalAP},
           {label:t("A/R","ذمم مدينة"),value:data.kpis.totalAR},
@@ -107,8 +107,8 @@ export function ReceivablesPayablesPage() {
         {(["apAging","arAging"] as const).map((key) => <div key={key} className="mt-4">
           <h2 className="mb-2 font-bold">{key==="apAging"?t("A/P Aging","تقادم الذمم الدائنة"):t("A/R Aging","تقادم الذمم المدينة")}</h2>
           <div className="overflow-x-auto rounded border border-border">
-            <table className="w-full min-w-[560px] text-sm"><thead><tr>{[t("Current","حالي"),"1–30","31–60","61–90","90+","Total"].map((h)=><th className="border p-2" key={h}>{h}</th>)}</tr></thead>
-              <tbody><tr>{[data[key].current,data[key].days30,data[key].days60,data[key].days90,data[key].days90Plus,data[key].total].map((v)=><td className="border p-2 tabular-nums" key={v}>{v}</td>)}</tr></tbody></table>
+            <table className="w-full min-w-[560px] text-sm"><thead><tr>{[t("Current","حالي"),"1–30","31–60","61–90","90+",t("Total","الإجمالي")].map((h)=><th className="border p-2" key={h}>{h}</th>)}</tr></thead>
+              <tbody><tr>{[data[key].current,data[key].days30,data[key].days60,data[key].days90,data[key].days90Plus,data[key].total].map((v, index)=><td className="border p-2 tabular-nums" key={index}>{v}</td>)}</tr></tbody></table>
           </div>
         </div>)}
       </PrintLayout>

@@ -59,6 +59,7 @@ export function EmployeeActionDialog({ id, action, initial, initialDetails, onCl
           ? { ...values, joiningDate, bankIban, isSaudiNational, gosiExcluded } : values),
       });
       if (!response.ok) throw new Error(await responseError(response));
+      await response.json();
       window.dispatchEvent(new Event("shehry:approvals-changed"));
       onDone();
     } catch (cause) {

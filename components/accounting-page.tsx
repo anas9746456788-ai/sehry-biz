@@ -210,9 +210,15 @@ export function AccountingPage() {
     : t("Could not complete the request. Check the details and try again.", "تعذر إكمال العملية. تحقق من البيانات وحاول مجدداً.");
   const companyScopeName = (value: DashboardScope) => {
     if (value === "all") return t("All companies", "جميع الشركات");
-    const company = report?.companies.find((item) => item.companySlot === (value === "slot1" ? 1 : 2));
-    return company ? companyName(company) : t("Unavailable", "غير متاح");
+    const slot = value === "slot1" ? 1 : 2;
+    const company = report?.companies.find((item) => item.companySlot === slot);
+    return company ? companyName(company) : (slot === 1 ? t("Company 1 (Not configured)", "الشركة 1 (غير مهيأة)") : t("Company 2 (Not configured)", "الشركة 2 (غير مهيأة)"));
   };
+  const visibleScopeOptions = scopeOptions.filter((value) => {
+    if (value === "all" || value === scope) return true;
+    const slot = value === "slot1" ? 1 : 2;
+    return Boolean(report?.companies.some((item) => item.companySlot === slot));
+  });
 
   return <section className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -240,7 +246,7 @@ export function AccountingPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">{t("Company", "الشركة")}<select className={inputClass} value={scope} onChange={(event) => {
           setScope(event.target.value as DashboardScope); setShopId(""); setSelectedId("");
-        }}>{scopeOptions.map((value) => <option key={value} value={value}>{companyScopeName(value)}</option>)}</select></label>
+        }}>{visibleScopeOptions.map((value) => <option key={value} value={value}>{companyScopeName(value)}</option>)}</select></label>
         <label className="text-sm">{t("From", "من")}<input type="date" className={inputClass} value={from} onChange={(event) => setFrom(event.target.value)} /></label>
         <label className="text-sm">{t("To", "إلى")}<input type="date" className={inputClass} value={to} onChange={(event) => setTo(event.target.value)} /></label>
         {tab === "audit" ? <label className="text-sm">{t("Record type", "نوع السجل")}<select className={inputClass} value={auditTable} onChange={(event) => setAuditTable(event.target.value)}>
@@ -325,8 +331,8 @@ export function AccountingPage() {
       subtitle={companyScopeName(scope)}>
       <PrintSummary items={[
         { label: t("Vouchers", "القيود"), value: String(report.summary.entryCount) },
-        { label: t("Debit", "مدين"), value: `${report.summary.debit} SAR` },
-        { label: t("Credit", "دائن"), value: `${report.summary.credit} SAR` },
+        { label: t("Debit", "مدين"), value: `${report.summary.debit} ${t("SAR", "ر.س")}` },
+        { label: t("Credit", "دائن"), value: `${report.summary.credit} ${t("SAR", "ر.س")}` },
       ]} />
       {tab === "ledger" ? <table><thead><tr><th>{t("Account", "الحساب")}</th><th>{t("Type", "النوع")}</th>
         <th data-print-numeric="">{t("Debit", "مدين")}</th><th data-print-numeric="">{t("Credit", "دائن")}</th><th data-print-numeric="">{t("Balance", "الرصيد")}</th></tr></thead>

@@ -102,8 +102,8 @@ export function EmployeeDetail({ id, admin, finance = admin }: { id: string; adm
     { title: t("Bank and contract", "البنك والعقد"), rows: [
       { label: t("Bank", "البنك"), value: name(employee.bank) },
       { label: t("Saudi IBAN", "الآيبان السعودي"), value: display(employee.bankIban) },
-      { label: t("Payment method", "طريقة الدفع"), value: employee.paymentMethod },
-      { label: t("Contract type", "نوع العقد"), value: employee.contractType },
+      { label: t("Payment method", "طريقة الدفع"), value: employee.paymentMethod === "WPS_BANK" ? t("WPS bank", "البنك - حماية الأجور") : employee.paymentMethod === "CASH" ? t("Cash", "نقدًا") : employee.paymentMethod === "BANK_TRANSFER" ? t("Bank transfer", "تحويل بنكي") : employee.paymentMethod },
+      { label: t("Contract type", "نوع العقد"), value: employee.contractType === "FIXED_TERM" ? t("Fixed term", "محدد المدة") : employee.contractType === "INDEFINITE" ? t("Indefinite", "غير محدد المدة") : employee.contractType === "PART_TIME" ? t("Part time", "دوام جزئي") : employee.contractType === "TEMPORARY" ? t("Temporary", "مؤقت") : employee.contractType },
     ] },
     ...((employee.isExternal || employee.careOfDetails || employee.careOfPhone) ? [{
       title: t("External staff and care of", "الموظفون الخارجيون والرعاية"), rows: [
@@ -120,9 +120,13 @@ export function EmployeeDetail({ id, admin, finance = admin }: { id: string; adm
     { label: t("Baladiya health card", "البطاقة الصحية"), url: employee.baladiyaImgUrl, expiry: employee.baladiyaExp },
     { label: t("Passport bio page", "صفحة بيانات الجواز"), url: employee.passportImgUrl, expiry: employee.passportExp },
   ] : [];
+  const formatMoney = (value: string | number) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : String(value);
+  };
   const salaryRows: Row[] = salary ? [
-    ...salaryFields.map((field) => ({ label: t(field.en, field.ar), value: `${salary[field.key]} SAR` })),
-    { label: t("Gross salary", "إجمالي الراتب"), value: `${salary.grossSalary} SAR` },
+    ...salaryFields.map((field) => ({ label: t(field.en, field.ar), value: `${formatMoney(salary[field.key])} ${t("SAR", "ر.س")}` })),
+    { label: t("Gross salary", "إجمالي الراتب"), value: `${formatMoney(salary.grossSalary)} ${t("SAR", "ر.س")}` },
     { label: t("GOSI applicable", "خاضع للتأمينات"), value: salary.gosiApplicable ? t("Yes", "نعم") : t("No", "لا") },
   ] : [];
   const docRows = documents.map((doc) => ({ label: `${doc.label} — ${t("Expiry", "الانتهاء")}`, value: date(doc.expiry) }));

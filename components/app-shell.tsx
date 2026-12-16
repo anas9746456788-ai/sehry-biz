@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { SessionUser } from "@/lib/auth";
 import type { ManagerShop } from "@/lib/dashboard-types";
+import { isPageAllowed } from "@/lib/route-access";
 import { AlertBell, AlertIndicator, actionableAlertCount, useAdminAlerts } from "@/components/alert-bell";
 import { CompanyLabelsProvider, useCompanyLabels } from "@/components/company-labels";
 import { PrintOptionsDialog } from "@/components/print-options-dialog";
@@ -19,40 +20,124 @@ type LanguageContextValue = {
   setLanguage: (language: AppLanguage) => void;
 };
 
+type NavItem = {
+  href: string;
+  en: string;
+  ar: string;
+  icon: string;
+};
+
+type NavGroup = {
+  id: string;
+  en: string;
+  ar: string;
+  items: readonly NavItem[];
+};
+
+const LANGUAGE_STORAGE_KEY = "shehry-biz-lang";
+
+function readStoredLanguage(): AppLanguage | null {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (stored === "en" || stored === "ar") return stored;
+    const match = document.cookie.match(/(?:^|;\s*)shehry-biz-lang=(en|ar)(?:;|$)/);
+    if (match && (match[1] === "en" || match[1] === "ar")) return match[1];
+  } catch {
+    // Storage access can be blocked in restricted browser contexts.
+  }
+  return null;
+}
+
+function writeStoredLanguage(language: AppLanguage): void {
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    document.cookie = `${LANGUAGE_STORAGE_KEY}=${language}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch (error) {
+    console.error("Unable to persist the Shehry_Biz language preference.", error);
+  }
+}
+
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 type ManagerContextValue = { shops: ManagerShop[]; selectedShop: ManagerShop | null; loading: boolean; error: boolean };
 const ManagerContext = createContext<ManagerContextValue | null>(null);
 const SessionUserContext = createContext<SessionUser | null>(null);
-const adminOnlyLinks = new Set(["/shops", "/employee-labels", "/employee-id-cards", "/employees/transfers", "/vehicles", "/settings/lookups"]);
 
 /** Current signed-in user (null while loading); used to hide controls the role cannot use. */
 export function useSessionUser(): SessionUser | null {
   return useContext(SessionUserContext);
 }
 
-const navigation = [
-  { href: "/alerts", en: "Expiry Alerts", ar: "تنبيهات الانتهاء", icon: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 20h4" },
-  { href: "/shops", en: "Shops", ar: "الفروع", icon: "M3 10h18l-2-6H5z M5 10v10h14V10 M9 20v-6h6v6" },
-  { href: "/sales", en: "Daily Sales", ar: "المبيعات اليومية", icon: "M4 4h16v16H4z M7 8h10 M7 12h3 M14 12h3 M7 16h3 M14 16h3" },
-  { href: "/settlements", en: "Settlements / COD & Apps", ar: "التسويات / التوصيل والتطبيقات", icon: "M4 5h16v14H4z M4 9h16 M7 14h4 M15 12l3 3-3 3" },
-  { href: "/cash-control", en: "Cash Control & Deposits", ar: "الرقابة النقدية والإيداعات", icon: "M3 21h18 M5 21V10 M19 21V10 M9 21V10 M15 21V10 M12 3l9 5H3z" },
-  { href: "/suppliers", en: "Suppliers", ar: "الموردون", icon: "M3 5h11v11H3z M14 9h4l3 3v4h-7z M6 16a2 2 0 1 0 4 0 M16 16a2 2 0 1 0 4 0" },
-  { href: "/receivables-payables", en: "Payables & Receivables", ar: "الذمم المدينة والدائنة", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5" },
-  { href: "/bills", en: "Purchase Bills", ar: "فواتير المشتريات", icon: "M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8 M8 12h8 M8 16h5" },
-  { href: "/expenses", en: "Expenses", ar: "المصروفات", icon: "M4 5h16v15H4z M4 9h16 M8 14h4 M8 17h7" },
-  { href: "/partners", en: "Partners", ar: "الشركاء", icon: "M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a6 6 0 0 1 12 0v2 M16 4a4 4 0 0 1 0 7 M16 15a5 5 0 0 1 6 5v1" },
-  { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
-  { href: "/employee-labels", en: "Employee Labels", ar: "ملصقات الموظفين", icon: "M4 4h16v16H4z M4 9h16 M4 15h16 M9 4v16 M15 4v16" },
-  { href: "/employee-id-cards", en: "Employee ID Cards", ar: "بطاقات الموظفين", icon: "M4 3h16v18H4z M8 8a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 14c0-2 1-3 3-3s3 1 3 3 M15 8h2 M15 12h2 M7 17h10" },
-  { href: "/employees/transfers", en: "Transfers", ar: "سجل النقل والحالة", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
-  { href: "/staff-ledger", en: "Leave & Advances", ar: "الإجازات والسلف", icon: "M4 4h16v16H4z M4 8h16 M8 2v4 M16 2v4 M8 12h3 M8 16h8" },
-  { href: "/payroll", en: "Payroll", ar: "الرواتب", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4" },
-  { href: "/accounting", en: "Accounting", ar: "المحاسبة", icon: "M5 3h14v18H5z M8 7h8 M8 11h2 M14 11h2 M8 15h2 M14 15h2 M8 18h8" },
-  { href: "/approvals", en: "Approvals", ar: "الموافقات", icon: "M9 12l2 2 4-5 M5 3h14v18H5z" },
-  { href: "/reports", en: "Financial Reports", ar: "التقارير المالية", icon: "M4 19V5m0 14h16 M8 16v-5m4 5V8m4 8V4" },
-  { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },
-  { href: "/settings/lookups", en: "Settings", ar: "الإعدادات", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },
-] as const;
+const navigationGroups: readonly NavGroup[] = [
+  {
+    id: "overview",
+    en: "Overview",
+    ar: "الرئيسية",
+    items: [
+      { href: "/", en: "Dashboard", ar: "لوحة التحكم", icon: "M3 12l9-8 9 8 M5 10v10h14V10 M9 20v-6h6v6" },
+      { href: "/alerts", en: "Alerts", ar: "التنبيهات", icon: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 20h4" },
+      { href: "/approvals", en: "Approvals", ar: "الموافقات", icon: "M9 12l2 2 4-5 M5 3h14v18H5z" },
+    ],
+  },
+  {
+    id: "operations",
+    en: "Daily Operations",
+    ar: "العمليات اليومية",
+    items: [
+      { href: "/sales", en: "Sales", ar: "المبيعات", icon: "M4 4h16v16H4z M7 8h10 M7 12h3 M14 12h3 M7 16h3 M14 16h3" },
+      { href: "/bills", en: "Purchase Bills", ar: "فواتير المشتريات", icon: "M5 3h14v18l-3-2-4 2-4-2-3 2z M8 8h8 M8 12h8 M8 16h5" },
+      { href: "/expenses", en: "Expenses", ar: "المصروفات", icon: "M4 5h16v15H4z M4 9h16 M8 14h4 M8 17h7" },
+      { href: "/cash-control", en: "Cash Control", ar: "الرقابة النقدية", icon: "M3 21h18 M5 21V10 M19 21V10 M9 21V10 M15 21V10 M12 3l9 5H3z" },
+      { href: "/settlements", en: "Settlements", ar: "التسويات", icon: "M4 5h16v14H4z M4 9h16 M7 14h4 M15 12l3 3-3 3" },
+      { href: "/manager-advances", en: "Manager Advances", ar: "سلف الفروع", icon: "M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
+      { href: "/transfers", en: "Transfers", ar: "التحويلات", icon: "M7 7h12 M15 3l4 4-4 4 M17 17H5 M9 13l-4 4 4 4" },
+    ],
+  },
+  {
+    id: "finance",
+    en: "Finance & Accounting",
+    ar: "المالية والمحاسبة",
+    items: [
+      { href: "/receivables-payables", en: "Receivables & Payables", ar: "الذمم المدينة والدائنة", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5" },
+      { href: "/accounting", en: "Accounting", ar: "المحاسبة", icon: "M5 3h14v18H5z M8 7h8 M8 11h2 M14 11h2 M8 15h2 M14 15h2 M8 18h8" },
+      { href: "/reports", en: "Reports", ar: "التقارير", icon: "M4 19V5m0 14h16 M8 16v-5m4 5V8m4 8V4" },
+      { href: "/suppliers", en: "Suppliers", ar: "الموردون", icon: "M3 5h11v11H3z M14 9h4l3 3v4h-7z M6 16a2 2 0 1 0 4 0 M16 16a2 2 0 1 0 4 0" },
+      { href: "/partners", en: "Partners", ar: "الشركاء", icon: "M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a6 6 0 0 1 12 0v2 M16 4a4 4 0 0 1 0 7 M16 15a5 5 0 0 1 6 5v1" },
+    ],
+  },
+  {
+    id: "hr-fleet",
+    en: "HR & Fleet",
+    ar: "الموظفون والمركبات",
+    items: [
+      { href: "/employees", en: "Employees", ar: "الموظفون", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" },
+      { href: "/employees/transfers", en: "Employee Transfers", ar: "نقل الموظفين", icon: "M4 8h15 M15 4l4 4-4 4 M20 16H5 M9 12l-4 4 4 4" },
+      { href: "/employee-id-cards", en: "Employee ID Cards", ar: "بطاقات الموظفين", icon: "M4 3h16v18H4z M8 8a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M7 14c0-2 1-3 3-3s3 1 3 3 M15 8h2 M15 12h2 M7 17h10" },
+      { href: "/employee-labels", en: "Employee Labels", ar: "ملصقات الموظفين", icon: "M4 4h16v16H4z M4 9h16 M4 15h16 M9 4v16 M15 4v16" },
+      { href: "/staff-ledger", en: "Staff Ledger", ar: "الإجازات والسلف", icon: "M4 4h16v16H4z M4 8h16 M8 2v4 M16 2v4 M8 12h3 M8 16h8" },
+      { href: "/payroll", en: "Payroll", ar: "الرواتب", icon: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h4" },
+      { href: "/vehicles", en: "Vehicles", ar: "المركبات", icon: "M3 16v-5l2-5h12l4 5v5 M3 16h18 M6 16v3 M18 16v3 M4 11h16 M7 14h1 M16 14h1" },
+    ],
+  },
+  {
+    id: "organization",
+    en: "Organization & Settings",
+    ar: "المنشأة والإعدادات",
+    items: [
+      { href: "/companies", en: "Companies", ar: "الشركات", icon: "M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16 M16 11h4v10 M8 7h4 M8 11h4 M8 15h4 M2 21h20" },
+      { href: "/shops", en: "Shops", ar: "الفروع", icon: "M3 10h18l-2-6H5z M5 10v10h14V10 M9 20v-6h6v6" },
+      { href: "/users", en: "Users", ar: "المستخدمون", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M19 8v6 M16 11h6" },
+      { href: "/settings/lookups", en: "Lookups & Settings", ar: "القوائم والإعدادات", icon: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M8 15v6" },
+    ],
+  },
+];
+
+function isNavItemActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  if (href === "/employees") {
+    return pathname === "/employees" || (pathname.startsWith("/employees/") && !pathname.startsWith("/employees/transfers"));
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 export function useLanguage(): LanguageContextValue {
   const context = useContext(LanguageContext);
@@ -78,12 +163,13 @@ function CompanyLabelsError({ language }: { language: AppLanguage }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [language, setLanguage] = useState<AppLanguage>("en");
+  const [language, setLanguageState] = useState<AppLanguage>("en");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [logoutError, setLogoutError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarHover, setSidebarHover] = useState(false);
   const [sidebarFocus, setSidebarFocus] = useState(false);
+  const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
   const [approvalCount, setApprovalCount] = useState(0);
   const [managerData, setManagerData] = useState<{ userId: string; shops: ManagerShop[]; error: boolean } | null>(null);
   const [selectedShopId, setSelectedShopId] = useState("");
@@ -91,10 +177,44 @@ export function AppShell({ children }: { children: ReactNode }) {
   const managerId = user?.role === "SHOP_MANAGER" ? user.id : null;
   const isAdmin = user?.role === "FULL_ACCESS_ADMIN";
   const finance = isAdmin || user?.role === "ACCOUNTANT";
-  const navItems = isAdmin ? navigation : navigation.filter((item) => !adminOnlyLinks.has(item.href));
+  const navGroups = navigationGroups
+    .map((group) => ({
+      ...group,
+      items: user ? group.items.filter((item) => isPageAllowed(user.role, item.href)) : [],
+    }))
+    .filter((group) => group.items.length > 0);
+  const activeGroupId = navGroups.find((group) => group.items.some((item) => isNavItemActive(pathname, item.href)))?.id ?? "overview";
   const alerts = useAdminAlerts(finance, pathname);
   const alertCount = actionableAlertCount(alerts.data);
   const sidebarExpanded = sidebarHover || sidebarFocus;
+
+  function setLanguage(next: AppLanguage) {
+    setLanguageState(next);
+    writeStoredLanguage(next);
+    document.documentElement.lang = next;
+    document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
+  }
+
+  function isGroupOpen(groupId: string): boolean {
+    if (groupId === activeGroupId) {
+      return toggledGroups[`${pathname}:${groupId}`] ?? true;
+    }
+    return toggledGroups[groupId] ?? groupId === "overview";
+  }
+
+  function toggleGroup(groupId: string) {
+    const currentlyOpen = isGroupOpen(groupId);
+    const key = groupId === activeGroupId ? `${pathname}:${groupId}` : groupId;
+    setToggledGroups((prev) => ({ ...prev, [key]: !currentlyOpen }));
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const stored = readStoredLanguage();
+      if (stored) setLanguageState(stored);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!finance) return;
@@ -143,7 +263,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         setUser(session);
         if (initializedUser.current !== session.id) {
           initializedUser.current = session.id;
-          setLanguage(session.preferredLang);
+          if (!readStoredLanguage()) {
+            setLanguageState(session.preferredLang);
+          }
         }
       })
       .catch((error: unknown) => {
@@ -335,23 +457,55 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="fixed inset-0 top-16 z-20 bg-black/50 md:hidden print:hidden" onClick={() => setMenuOpen(false)} />}
           {finance && (
             <aside id="admin-navigation"
-              className={`no-scrollbar absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-x-hidden overflow-y-auto bg-brand-navy py-4 text-white transition-[width,transform,visibility] duration-200 md:visible md:relative md:translate-x-0 md:rtl:translate-x-0 print:hidden ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full rtl:translate-x-full"} ${sidebarExpanded ? "md:w-64" : "md:w-16"}`}
+              className={`sidebar-scroll absolute inset-y-0 start-0 z-30 w-64 shrink-0 overflow-x-hidden overflow-y-auto bg-brand-navy py-3 text-white transition-[width,transform,visibility] duration-200 md:visible md:relative md:translate-x-0 md:rtl:translate-x-0 print:hidden ${menuOpen ? "visible translate-x-0" : "invisible -translate-x-full rtl:translate-x-full"} ${sidebarExpanded ? "md:w-64" : "md:w-16"}`}
               onMouseEnter={() => setSidebarHover(true)} onMouseLeave={() => setSidebarHover(false)}
               onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setSidebarFocus(true); }}
               onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setSidebarFocus(false); }}
               onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}>
-              <nav aria-label={language === "ar" ? "التنقل" : "Navigation"} className="space-y-1 px-2">
-                {navItems.map((item) => {
-                  const label = language === "ar" ? item.ar : item.en;
-                  const active = pathname === item.href || (item.href !== "/employees" && pathname.startsWith(`${item.href}/`));
-                  return <Link key={item.href} href={item.href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
-                    className={`relative flex min-h-11 items-center gap-3 rounded border-s-2 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-gold ${active ? "border-brand-gold bg-brand-navy-hover text-brand-gold-highlight" : "border-transparent text-white hover:bg-brand-navy-hover"}`}>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0"><path d={item.icon} /></svg>
-                    {item.href === "/alerts" && alertCount > 0 && <AlertIndicator className="absolute start-7 top-1" />}
-                    <span className={`whitespace-nowrap ${sidebarExpanded ? "" : "md:hidden"}`}>{label}</span>
-                    {item.href === "/alerts" && alertCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{alertCount}</span>}
-                    {item.href === "/approvals" && approvalCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${sidebarExpanded || menuOpen ? "ms-auto" : "absolute end-0 top-0"}`}>{approvalCount}</span>}
-                  </Link>;
+              <nav aria-label={language === "ar" ? "التنقل" : "Navigation"} className="space-y-2 px-2 pb-4">
+                {navGroups.map((group, groupIndex) => {
+                  const open = isGroupOpen(group.id);
+                  const groupLabel = language === "ar" ? group.ar : group.en;
+                  const showFull = sidebarExpanded || menuOpen;
+                  return (
+                    <div key={group.id} className={groupIndex > 0 ? "border-t border-white/10 pt-2" : ""}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={`nav-group-${group.id}`}
+                        onClick={() => toggleGroup(group.id)}
+                        title={groupLabel}
+                        className={`flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand-gold-highlight/90 transition-colors hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-gold ${showFull ? "justify-between" : open ? "md:hidden" : "justify-center md:min-h-10"}`}
+                      >
+                        {!showFull && !open && (
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="hidden size-5 shrink-0 text-brand-gold-highlight/80 md:block">
+                            <path d={group.items[0].icon} />
+                          </svg>
+                        )}
+                        <span className={`truncate ${showFull ? "" : "md:hidden"}`}>{groupLabel}</span>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                          className={`size-3.5 shrink-0 transition-transform duration-150 ${open ? "rotate-180" : ""} ${showFull ? "" : "md:hidden"}`}>
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                      {open && (
+                        <div id={`nav-group-${group.id}`} className="mt-1 space-y-0.5">
+                          {group.items.map((item) => {
+                            const label = language === "ar" ? item.ar : item.en;
+                            const active = isNavItemActive(pathname, item.href);
+                            return <Link key={item.href} href={item.href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
+                              className={`relative flex min-h-10 items-center gap-3 rounded border-s-2 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-gold ${active ? "border-brand-gold bg-brand-navy-hover text-brand-gold-highlight" : "border-transparent text-white/95 hover:bg-brand-navy-hover"}`}>
+                              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0"><path d={item.icon} /></svg>
+                              {item.href === "/alerts" && alertCount > 0 && <AlertIndicator className="absolute start-7 top-1" />}
+                              <span className={`truncate whitespace-nowrap ${sidebarExpanded ? "" : "md:hidden"}`}>{label}</span>
+                              {item.href === "/alerts" && alertCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${showFull ? "ms-auto" : "absolute end-0 top-0"}`}>{alertCount}</span>}
+                              {item.href === "/approvals" && approvalCount > 0 && <span className={`rounded-full bg-brand-gold px-1.5 text-xs font-bold text-brand-navy ${showFull ? "ms-auto" : "absolute end-0 top-0"}`}>{approvalCount}</span>}
+                            </Link>;
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
                 })}
               </nav>
             </aside>

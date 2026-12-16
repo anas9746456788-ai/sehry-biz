@@ -18,6 +18,7 @@ export type CompanyForm = {
 
 export const inputClass = "mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground outline-brand-gold";
 export const buttonClass = "rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium hover:border-brand-gold";
+export const primaryButtonClass = "rounded-lg border border-brand-gold bg-brand-gold px-3 py-2 text-sm font-semibold text-brand-navy hover:bg-brand-gold-highlight";
 
 export function companyForm(slot: 1 | 2, company?: Company): CompanyForm {
   return {

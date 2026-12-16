@@ -25,6 +25,10 @@ export function BillDetail({ id }: { id: string }) {
   }, [id]);
   if (!bill) return <p role={error ? "alert" : "status"}>{error ? t("Could not load bill.", "تعذر تحميل الفاتورة.") : t("Loading...", "جارٍ التحميل...")}</p>;
   const doc = bill.billPhotoUrl, pdf = doc?.endsWith(".pdf") ?? false, ready = !pdf || (pdfResult?.url === doc && pdfResult.success);
+  const formatMoney = (value: string) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : value;
+  };
   const data = [
     [t("Bill number", "رقم الفاتورة"), bill.billNumber], [t("Date", "التاريخ"), bill.billDate.slice(0, 10)],
     [t("Shop", "الفرع"), `${bill.shop.shopCode} — ${ar ? bill.shop.nameAr : bill.shop.nameEn}`],
@@ -32,8 +36,8 @@ export function BillDetail({ id }: { id: string }) {
     [t("Company VAT number", "الرقم الضريبي للشركة"), bill.company.vatTrn], [t("Company CR number", "السجل التجاري للشركة"), bill.company.crNumber],
     [t("Supplier", "المورد"), ar ? bill.supplier.nameAr || bill.supplier.nameEn : bill.supplier.nameEn],
     [t("Supplier VAT number", "الرقم الضريبي للمورد"), bill.supplier.vatTrn],
-    [t("Before VAT", "قبل الضريبة"), bill.amountExclTax], [t("Input VAT", "ضريبة المدخلات"), bill.taxAmount],
-    [t("Total", "الإجمالي"), bill.totalAmount], [t("Payment method", "طريقة الدفع"), billPaymentLabels[bill.paymentMethod]?.[ar ? 1 : 0] ?? bill.paymentMethod],
+    [t("Before VAT", "قبل الضريبة"), formatMoney(bill.amountExclTax)], [t("Input VAT", "ضريبة المدخلات"), formatMoney(bill.taxAmount)],
+    [t("Total", "الإجمالي"), formatMoney(bill.totalAmount)], [t("Payment method", "طريقة الدفع"), billPaymentLabels[bill.paymentMethod]?.[ar ? 1 : 0] ?? bill.paymentMethod],
     [t("Payment status", "حالة الدفع"), billStatusLabels[bill.paymentStatus]?.[ar ? 1 : 0] ?? bill.paymentStatus], [t("Status", "الحالة"), bill.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح")],
   ];
   const content = <dl className="grid gap-3 sm:grid-cols-2">{data.map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl>;
@@ -51,7 +55,7 @@ export function BillDetail({ id }: { id: string }) {
       subtitle={`${bill.shop.shopCode} — ${bill.billDate.slice(0, 10)}`}>
       <PrintInfoCard title={t("Bill details", "تفاصيل الفاتورة")}><dl>{data.filter(([label]) => !financialLabels.includes(label)).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl></PrintInfoCard>
       <PrintTotals title={t("Financial breakdown", "التفاصيل المالية")} items={[
-        { label: t("Before VAT", "قبل الضريبة"), value: bill.amountExclTax }, { label: t("Input VAT", "ضريبة المدخلات"), value: bill.taxAmount }, { label: t("Total", "الإجمالي"), value: bill.totalAmount }]} />
+        { label: t("Before VAT", "قبل الضريبة"), value: formatMoney(bill.amountExclTax) }, { label: t("Input VAT", "ضريبة المدخلات"), value: formatMoney(bill.taxAmount) }, { label: t("Total", "الإجمالي"), value: formatMoney(bill.totalAmount) }]} />
       {doc && <section data-print-section={t("Bill attachment", "مرفق الفاتورة")}><h2 className="font-bold">{t("Bill attachment", "مرفق الفاتورة")}</h2><div className="print-attachments"><div>{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Bill attachment", "مرفق الفاتورة")} width={800} height={800} unoptimized />}</div></div></section>}
     </PrintLayout></div>
   </section>;

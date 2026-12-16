@@ -35,8 +35,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   if (theme === "light" || theme === "dark") {
     document.documentElement.dataset.theme = theme;
   }
+  const lang = window.localStorage.getItem("shehry-biz-lang");
+  if (lang === "en" || lang === "ar") {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  }
 } catch (error) {
-  console.error("Unable to read the Shehry_Biz theme preference.", error);
+  console.error("Unable to read Shehry_Biz display preferences.", error);
 }`}
         </Script>
         <AppShell>{children}</AppShell>

@@ -5,7 +5,7 @@ export type Role = "FULL_ACCESS_ADMIN" | "ACCOUNTANT" | "SHOP_MANAGER";
 export type Credentials = { username: string; password: string };
 
 export const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
-export const field = (scope: Page | Locator, name: string) => scope.getByLabel(name, { exact: true })
+export const field = (scope: Page | Locator, name: string) => scope.getByLabel(name, { exact: true }).locator("visible=true")
   .or(scope.getByRole("combobox", { name, exact: true }));
 export const heading = (page: Page, name: string) => expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 
@@ -77,12 +77,20 @@ export async function settle(page: Page, { quietMs = 500, timeout = 30_000 } = {
 
 export async function visit(page: Page, path: string, endpoints: string[] = [], destination = path) {
   await settle(page);
-  // Only requests issued after this goto commits belong to the new document. The previous document
-  // (e.g. the post-login dashboard) is unloaded at commit, so its in-flight requests are never
-  // accepted, even when their responses arrive later.
+  // Only requests issued after the final destination commits belong to the target document.
+  // Streaming redirects (e.g. /companies -> /settings/lookups or /users -> /settings/lookups?section=users)
+  // emit an intermediate framenavigated before landing on destination; waiting for destination
+  // avoids reading response bodies from the discarded intermediate document.
+  const targetUrl = new URL(destination, page.url());
   let committed = false;
   const fresh = new WeakSet<Request>();
-  const onNavigated = (frame: Frame) => { if (frame === page.mainFrame()) committed = true; };
+  const onNavigated = (frame: Frame) => {
+    if (frame !== page.mainFrame()) return;
+    const current = new URL(frame.url());
+    if (current.pathname === targetUrl.pathname && current.search === targetUrl.search) {
+      committed = true;
+    }
+  };
   const onRequest = (request: Request) => { if (committed) fresh.add(request); };
   page.on("framenavigated", onNavigated);
   page.on("request", onRequest);
@@ -96,7 +104,7 @@ export async function visit(page: Page, path: string, endpoints: string[] = [], 
     page.off("request", onRequest);
   }
   expect(document?.ok(), `Document ${path}`).toBe(true);
-  await expect(page).toHaveURL(new URL(destination, page.url()).href);
+  await expect(page).toHaveURL(targetUrl.href);
   await english(page);
 }
 

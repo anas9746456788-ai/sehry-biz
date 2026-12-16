@@ -301,13 +301,10 @@ export function FinancialReportsPage() {
       consolidated={activeScope === "all"}
       signatures
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <h2 className="text-lg font-semibold">{reportTitle(data.type, ar)}</h2>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => { try { exportToPdf(); } catch (cause) { console.error("Could not print financial report:", cause); setError(t("Could not open print options.", "تعذر فتح خيارات الطباعة.")); } }}
-            className={buttonClass}>{t("Print / PDF", "طباعة / PDF")}</button>
-          <button type="button" onClick={() => void excel()} className={buttonClass}>{t("Export Excel", "تصدير Excel")}</button>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <button type="button" onClick={() => { try { exportToPdf(); } catch (cause) { console.error("Could not print financial report:", cause); setError(t("Could not open print options.", "تعذر فتح خيارات الطباعة.")); } }}
+          className={buttonClass}>{t("Print / PDF", "طباعة / PDF")}</button>
+        <button type="button" onClick={() => void excel()} className={buttonClass}>{t("Export Excel", "تصدير Excel")}</button>
       </div>
       {summaryItems.length > 0 && <PrintSummary items={summaryItems} />}
       <section className="mt-4 overflow-x-auto rounded-xl border border-border bg-surface print:overflow-visible">

@@ -5,7 +5,7 @@ import { useCompanyLabels } from "@/components/company-labels";
 import { useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
-import { PrintCompanyHeader, PrintLayout, PrintSummary } from "@/components/print-layout";
+import { PrintLayout, PrintSummary } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 
 type Company = { id: string; companySlot: number; nameEn: string; nameAr: string; vatTrn: string; crNumber: string; logoUrl: string | null };
@@ -166,9 +166,9 @@ export function StaffLedgerPage() {
       <article className="overflow-x-auto rounded-xl border border-border bg-surface p-4"><h2 className="text-lg font-bold">{statementTitle}</h2>
         <p className="my-2 text-sm text-muted">{t("Opening balance", "الرصيد الافتتاحي")}: {data.totals.opening} · {t("Closing balance", "الرصيد الختامي")}: {data.totals.closing} {t("SAR", "ر.س")}</p>{table()}</article>
       <div className="print-only"><PrintLayout title={statementTitle} company={data.companies.length === 1 ? data.companies[0] : undefined}
-        consolidated={data.companies.length > 1} subtitle={`${from || "—"} - ${to || "—"}`}>
-        {data.companies.map((company) => <section key={company.id} className="mb-8"><PrintCompanyHeader company={company} />
-          <p>{t("Period", "الفترة")}: {from || "—"} - {to || "—"}</p>
+        consolidated={data.companies.length > 1} subtitle={from && to ? `${from} — ${to}` : from ? `${t("From", "من")} ${from}` : to ? `${t("To", "إلى")} ${to}` : t("All periods", "كل الفترات")}>
+        {data.companies.map((company) => <section key={company.id} className="mb-8">
+          {data.companies.length > 1 && <h2 className="mb-2 border-b border-brand-gold font-bold">{ar ? company.nameAr : company.nameEn}</h2>}
           <PrintSummary items={[
             { label: t("Opening balance", "الرصيد الافتتاحي"), value: `${data.companyTotals.find((v) => v.companyId === company.id)?.opening ?? "—"} ${t("SAR", "ر.س")}` },
             { label: t("Closing balance", "الرصيد الختامي"), value: `${data.companyTotals.find((v) => v.companyId === company.id)?.closing ?? "—"} ${t("SAR", "ر.س")}` }]} />

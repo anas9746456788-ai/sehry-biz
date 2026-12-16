@@ -55,3 +55,6 @@ shehry-restore-drill/
 /installer/.cache/
 /installer/.stage/
 /installer/output/
+
+# Print audit output artifacts
+/print-audit/

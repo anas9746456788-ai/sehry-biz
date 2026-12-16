@@ -121,13 +121,15 @@ export function AdminDashboard() {
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="text-2xl font-bold tracking-tight">{t("Overview", "نظرة عامة")}</h1>
         <p className="mt-1 text-sm text-muted">{dateLabel}</p></div>
-      <button type="button" className="rounded border border-border px-3 py-2 text-sm" disabled={!data || loading} onClick={() => exportToPdf()}>{t("Print", "طباعة")}</button>
-      <div role="group" aria-label={t("Company scope", "نطاق الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
-        {scopeOptions.map((value) => {
-          const label = value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2);
-          return <button key={value} type="button" aria-pressed={scope === value} title={label} onClick={() => chooseScope(value)}
-            className={`max-w-40 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${scope === value ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{label}</button>;
-        })}
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label={t("Company scope", "نطاق الشركة")} className="flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
+          {scopeOptions.map((value) => {
+            const label = value === "all" ? t("All", "الكل") : nameForSlot(value === "slot1" ? 1 : 2);
+            return <button key={value} type="button" aria-pressed={scope === value} title={label} onClick={() => chooseScope(value)}
+              className={`max-w-40 truncate rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${scope === value ? "bg-brand-navy text-white" : "text-muted hover:bg-background hover:text-foreground"}`}>{label}</button>;
+          })}
+        </div>
+        <button type="button" className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium shadow-sm hover:border-brand-gold" disabled={!data || loading} onClick={() => exportToPdf()}>{t("Print", "طباعة")}</button>
       </div>
     </div>
     {error && <p role="alert" className="text-status-danger">{error === "EXPORT_FAILED" ? t("Could not export the dashboard.", "تعذر تصدير لوحة المعلومات.") : t("Could not load the dashboard. Reload the page.", "تعذر تحميل لوحة المعلومات. أعد تحميل الصفحة.")}</p>}

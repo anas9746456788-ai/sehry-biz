@@ -29,6 +29,10 @@ export function ExpenseDetail({ id }: { id: string }) {
   }, [id]);
   if (!row) return <p role={error ? "alert" : "status"}>{error ? t("Could not load expense.", "تعذر تحميل المصروف.") : t("Loading...", "جارٍ التحميل...")}</p>;
   const doc = row.receiptUrl, pdf = doc?.endsWith(".pdf") ?? false, ready = !pdf || (pdfResult?.url === doc && pdfResult.success);
+  const formatMoney = (value: string) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : value;
+  };
   const payment: Record<string, [string, string]> = { CASH: ["Cash", "نقد"], CARD: ["Card", "بطاقة"], TRANSFER: ["Transfer", "تحويل"] };
   const data = [
     [t("Expense ID", "رقم المصروف"), row.expenseCode], [t("Date", "التاريخ"), row.expenseDate.slice(0, 10)],
@@ -38,7 +42,7 @@ export function ExpenseDetail({ id }: { id: string }) {
     [t("Category", "التصنيف"), ar ? row.category.nameAr : row.category.nameEn],
     [t("Employee", "الموظف"), row.employee ? `${row.employee.empCode} — ${ar ? row.employee.nameAr : row.employee.nameEn}` : row.empId ? t("Unavailable", "غير متاح") : "—"],
     [t("Vehicle", "المركبة"), row.vehicle ? `${row.vehicle.vehicleCode} — ${ar ? row.vehicle.numberPlateAr : row.vehicle.numberPlateEn}` : row.vehicleId ? t("Unavailable", "غير متاح") : "—"],
-    [t("Before VAT", "قبل الضريبة"), row.amountExclVat], [t("Input VAT", "ضريبة المدخلات"), row.vatAmount], [t("Total", "الإجمالي"), row.totalAmount],
+    [t("Before VAT", "قبل الضريبة"), formatMoney(row.amountExclVat)], [t("Input VAT", "ضريبة المدخلات"), formatMoney(row.vatAmount)], [t("Total", "الإجمالي"), formatMoney(row.totalAmount)],
     [t("Payment method", "طريقة الدفع"), payment[row.paymentMethod]?.[ar ? 1 : 0] ?? row.paymentMethod],
     [t("Reference", "المرجع"), row.refNo ?? "—"], [t("Paid by", "دفع بواسطة"), row.paidBy ?? "—"], [t("Remarks", "ملاحظات"), row.remarks ?? "—"],
     [t("Status", "الحالة"), row.isLocked ? t("Locked", "مقفل") : t("Open", "مفتوح")],
@@ -58,7 +62,7 @@ export function ExpenseDetail({ id }: { id: string }) {
       subtitle={`${row.shop?.shopCode ?? t("Company overhead", "مصروف الشركة")} — ${row.expenseDate.slice(0, 10)}`}>
       <PrintInfoCard title={t("Expense details", "تفاصيل المصروف")}><dl>{data.filter(([label]) => !financialLabels.includes(label)).map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}</dl></PrintInfoCard>
       <PrintTotals title={t("Financial breakdown", "التفاصيل المالية")} items={[
-        { label: t("Before VAT", "قبل الضريبة"), value: row.amountExclVat }, { label: t("Input VAT", "ضريبة المدخلات"), value: row.vatAmount }, { label: t("Total", "الإجمالي"), value: row.totalAmount }]} />
+        { label: t("Before VAT", "قبل الضريبة"), value: formatMoney(row.amountExclVat) }, { label: t("Input VAT", "ضريبة المدخلات"), value: formatMoney(row.vatAmount) }, { label: t("Total", "الإجمالي"), value: formatMoney(row.totalAmount) }]} />
       {doc && <section data-print-section={t("Receipt", "الإيصال")}><h2 className="font-bold">{t("Receipt", "الإيصال")}</h2><div className="print-attachments"><div>{pdf ? <PdfPrintPages url={doc} onResult={pdfReady} /> : <Image src={doc} alt={t("Receipt", "الإيصال")} width={800} height={800} unoptimized />}</div></div></section>}
     </PrintLayout></div>
   </section>;

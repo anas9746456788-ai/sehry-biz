@@ -6,7 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useLanguage, useManagerDashboard, useSessionUser } from "@/components/app-shell";
-import { buttonClass, inputClass } from "@/components/company-shared";
+import { buttonClass, inputClass, primaryButtonClass } from "@/components/company-shared";
 import { DocumentCard } from "@/components/document-card";
 import { calculateCashVariance, cashDepositStatusLabels, cashVarianceLabels, cashVarianceStatus, expectedCash, isCashAmount, type CashVarianceStatus } from "@/lib/cash-control-calc";
 import type { ManagerDeposit } from "@/lib/cash-control";
@@ -169,10 +169,10 @@ function SaleForm({ shops, initial, defaultShop, onSaved, onCancel, manager = fa
         {t("Clear unavailable amounts", "مسح المبالغ غير المتاحة")}</button></div>}
     <fieldset disabled={saving || !!savedId || ratesLoading} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <label>{t("Shop", "الفرع")}<select className={inputClass} required value={shopId} onChange={(e) => { setRatesLoading(!!e.target.value && !!saleDate); setShopId(e.target.value); setChannelValues({}); }}>
+        <label>{t("Shop", "الفرع")}<select className={inputClass} required value={shopId} onChange={(e) => { const next = e.target.value; if (next === shopId) return; setRatesLoading(!!next && !!saleDate); setShopId(next); setChannelValues({}); }}>
           <option value="">{t("Select shop", "اختر الفرع")}</option>{shops.filter((shop) => shop.status === "ACTIVE").map((shop) =>
             <option key={shop.id} value={shop.id}>{shop.shopCode} — {ar ? shop.nameAr : shop.nameEn}</option>)}</select></label>
-        <label>{t("Sale date", "تاريخ المبيعات")}<input className={inputClass} type="date" required value={saleDate} onChange={(e) => { setRatesLoading(!!e.target.value && !!shopId); setSaleDate(e.target.value); }} /></label>
+        <label>{t("Sale date", "تاريخ المبيعات")}<input className={inputClass} type="date" required value={saleDate} onChange={(e) => { const next = e.target.value; if (next === saleDate) return; setRatesLoading(!!next && !!shopId); setSaleDate(next); }} /></label>
         <label>{t("Cash (SAR)", "النقد (ر.س)")}<input className={`${inputClass} tabular-nums`} type="number" inputMode="decimal" min="0" step="0.01" required value={cash} onChange={(e) => setCash(e.target.value)} /></label>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{cardTypes.map((type) =>
@@ -321,10 +321,19 @@ export function SalesPage({ manager }: { manager: boolean }) {
   };
   return <section>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{t("Daily Sales & POS Settlement", "المبيعات اليومية وتسوية نقاط البيع")}</h1>
-      {!manager && <div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => setEditing("new")}>{t("Add sale", "إضافة مبيعات")}</button>
-        <button className={buttonClass} onClick={() => { try { exportToPdf(); } catch (cause) { console.error(cause); setError("PRINT_FAILED"); } }}>{t("Print A4", "طباعة A4")}</button>
-        <button className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
+      {!manager && <div className="flex flex-wrap gap-2"><button type="button" className={primaryButtonClass} onClick={() => setEditing("new")}>{t("Add sale", "إضافة مبيعات")}</button>
+        <button type="button" className={buttonClass} onClick={() => { try { exportToPdf(); } catch (cause) { console.error(cause); setError("PRINT_FAILED"); } }}>{t("Print A4", "طباعة A4")}</button>
+        <button type="button" className={buttonClass} onClick={() => void excel()}>{t("Export Excel", "تصدير Excel")}</button></div>}</div>
     {error && <p role="alert" className="mb-4 text-status-danger">{errorText(error, ar)}</p>}
+    {editing && shops.length === 0 && (
+      <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-gold/60 bg-surface p-4 text-sm">
+        <p>{t("Create at least one active shop before recording daily sales.", "أنشئ فرعًا نشطًا واحدًا على الأقل قبل تسجيل المبيعات اليومية.")}</p>
+        <div className="flex items-center gap-2">
+          {isAdmin && <Link href="/shops" className={primaryButtonClass}>{t("Go to Shops", "الانتقال إلى الفروع")}</Link>}
+          {!manager && <button type="button" className={buttonClass} onClick={() => setEditing(null)}>{t("Dismiss", "إغلاق")}</button>}
+        </div>
+      </div>
+    )}
     {editing && shops.length > 0 && <SaleForm key={editing === "new" ? `new-${manager ? selectedShop?.id : ""}-${revision}` : editing.id}
       shops={shops} manager={manager} initial={editing === "new" ? undefined : editing} defaultShop={manager ? selectedShop?.id : undefined}
       onSaved={() => { setError(""); setEditing(manager ? "new" : null); refresh(); }} onCancel={manager ? undefined : () => setEditing(null)} />}
@@ -348,7 +357,7 @@ export function SalesPage({ manager }: { manager: boolean }) {
       subtitle={[shops.find((shop) => shop.id === shopId)?.shopCode, from, to].filter(Boolean).join(" · ")}>
       {summary && <div data-print-summary className="mb-4 flex flex-wrap gap-4">{[[t("Gross sales", "إجمالي المبيعات"), summary.gross], [t("Cash", "النقد"), summary.cash], [t("Card gross", "إجمالي البطاقات"), summary.card], [t("MDR + VAT", "الرسوم والضريبة"), summary.mdr], [t("Bank receivable", "المستحق البنكي"), summary.settlement],
         [t("Delivery commissions", "عمولات التوصيل"), summary.commission], [t("Output VAT", "ضريبة المخرجات"), summary.vat], [t("Net receivable", "صافي المستحق"), summary.receivable]]
-        .map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} SAR</span>)}</div>}{table}</PrintLayout></div>}
+        .map(([label, amount]) => <span key={label}>{label}: {formatSalesMoney(amount)} {t("SAR", "ر.س")}</span>)}</div>}{table}</PrintLayout></div>}
   </section>;
 }
 

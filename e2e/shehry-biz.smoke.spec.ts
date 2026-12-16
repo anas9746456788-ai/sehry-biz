@@ -15,7 +15,7 @@ type Bill = RecordId & { billPhotoUrl: string; billNumber: string; approvalStatu
 
 const corePages = [
   ["/", "Overview", ["/api/dashboard/admin"]],
-  ["/companies", "Companies (2 VAT IDs)", ["/api/companies"]],
+  ["/companies", "Companies (2 VAT IDs)", ["/api/companies"], "/settings/lookups"],
   ["/shops", "Shops", ["/api/shops", "/api/lookups/shop-categories"]],
   ["/suppliers", "Suppliers", ["/api/suppliers"]],
   ["/employees", "Employees", ["/api/employees"]],
@@ -95,10 +95,12 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
       const slot = existing.some((c) => c.companySlot === 1) ? 2 : 1;
 
       const company = await test.step("Company and logo", async () => {
-        await visit(page, "/companies", ["/api/companies"]);
-        await button(page, "Add company").click();
+        await visit(page, "/companies", ["/api/companies"], "/settings/lookups");
+        const slotCard = page.locator("article").filter({ has: page.getByRole("heading", { name: `Company ${slot}`, exact: true }) });
+        await button(slotCard, "Add company").click();
         const form = page.locator("form");
         await heading(page, `Add Company ${slot}`);
+        await field(form, "Company code").fill(`SMK${run.slice(0, 6).toUpperCase()}`);
         await field(form, "English name").fill(tag("Company"));
         await field(form, "Arabic name").fill(tag("Company"));
         await field(form, "VAT TRN (15 digits)").fill(vat("0"));
@@ -140,6 +142,7 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
         await field(page, "Account name (Arabic)").fill(tag("Bank account"));
         await field(page, "Bank").fill(tag("Test bank"));
         await field(page, "Account number").fill(digits);
+        await field(page, "IBAN").fill(`SA0380000000${digits.padStart(12, "0")}`);
         await field(page, "Opening balance").fill("0");
         await field(page, "Opening date").fill(day);
         const account = await submit<RecordId>(page, "/api/bank-accounts", button(page, "Create"));
@@ -255,7 +258,7 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
 
       const sale = await test.step("Daily sale with Z-report image", async () => {
         await visit(page, "/manager-sales", ["/api/sales", "/api/sales/options"]);
-        const form = page.locator("form");
+        const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "New daily sale", exact: true }) });
         await field(form, "Shop").selectOption(shop.id);
         await field(form, "Sale date").fill(day);
         await field(form, "Cash (SAR)").fill("115");
@@ -380,7 +383,8 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
       await test.step("Bank Reconciliation opens and lists the smoke account", async () => {
         await visit(page, "/accounting", ["/api/accounting"]);
         const [reconciliations, accounts] = await Promise.all([
-          jsonFor(page, "/api/bank-reconciliations"), jsonFor(page, "/api/bank-accounts"), button(page, "Bank Reconciliation").click(),
+          jsonFor(page, "/api/bank-reconciliations"), jsonFor(page, "/api/bank-accounts"),
+          page.getByRole("tab", { name: "Bank Reconciliation", exact: true }).click(),
         ]);
         expect(reconciliations).toEqual(expect.any(Array));
         expect(accounts).toEqual(expect.arrayContaining([expect.objectContaining({ id: bank.id })]));
@@ -391,7 +395,7 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
       await test.step("Payroll Preview calculates a row for the smoke employee", async () => {
         await visit(page, "/payroll", ["/api/payroll/options"]);
         await field(page, "Company").selectOption(company.id);
-        await field(page, "Payroll month").fill(month);
+        await page.getByRole("textbox", { name: "Payroll month", exact: true }).fill(month);
         await page.getByRole("checkbox", { name: new RegExp(run) }).check();
         await field(page, "I have reviewed the current salary, insurance and advance details.").check();
         expect(await submit(page, "/api/payroll/preview", button(page, "Preview"))).toMatchObject({
@@ -440,7 +444,7 @@ test("Shehry_Biz: admin, shop manager, and accountant smoke", async ({ page }) =
 
       await test.step("Fiscal Period Readiness counts the open sale without locking the period", async () => {
         await visit(page, "/accounting", ["/api/accounting"]);
-        await button(page, "Fiscal Periods").click();
+        await page.getByRole("tab", { name: "Fiscal Periods", exact: true }).click();
         await heading(page, "Fiscal Periods");
         await field(page, "Company").selectOption(company.id);
         await field(page, "Period").fill(month);

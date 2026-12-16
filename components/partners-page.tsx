@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/app-shell";
 import { buttonClass, inputClass } from "@/components/company-shared";
-import { PrintCompanyHeader, PrintLayout, PrintSummary } from "@/components/print-layout";
+import { PrintLayout, PrintSummary } from "@/components/print-layout";
 import { exportToPdf, exportToXlsx } from "@/lib/exports";
 import { digitsOnly } from "@/lib/input-format";
 
@@ -226,11 +226,11 @@ export function PartnersPage({ id }: { id?: string }) {
       <article className="overflow-x-auto rounded-xl border border-border bg-surface p-4"><h2 className="mb-3 text-lg font-bold">{t("Transactions", "العمليات")}</h2>{table(detail.rows)}
         {!detail.rows.length && <p className="p-3 text-muted">{t("No transactions in this period.", "لا توجد عمليات في هذه الفترة.")}</p>}</article>
       <div className="print-only"><PrintLayout title={`${t("Partner statement", "كشف الشريك")} — ${ar ? detail.partner.nameAr : detail.partner.nameEn}`}
-        reference={detail.partner.partnerCode} company={selectedCompany} consolidated={scope === "all"} subtitle={`${from || "—"} - ${to || "—"}`}>
+        reference={detail.partner.partnerCode} company={selectedCompany} consolidated={scope === "all"}
+        subtitle={from && to ? `${from} — ${to}` : from ? `${t("From", "من")} ${from}` : to ? `${t("To", "إلى")} ${to}` : t("All periods", "كل الفترات")}>
         {(scope === "all" ? detail.companies : selectedCompany ? [selectedCompany] : []).map((company) => <section key={company.id} className="mb-8">
-          <PrintCompanyHeader company={company} />
-          <p>{t("Mobile", "الجوال")}: {detail.partner.phone}</p>
-          <p>{t("Period", "الفترة")}: {from || "—"} - {to || "—"}</p>
+          {scope === "all" && detail.companies.length > 1 && <h2 className="mb-2 border-b border-brand-gold font-bold">{ar ? company.nameAr : company.nameEn}</h2>}
+          <p>{t("Mobile", "الجوال")}: <span dir="ltr">{detail.partner.phone}</span></p>
           <PrintSummary items={[
             { label: t("Fixed payouts", "الدفعات الثابتة"), value: `${detail.companyTotals.find((v) => v.companyId === company.id)?.payout ?? "—"} ${t("SAR", "ر.س")}` },
             { label: t("Asset receipts", "مقبوضات الأصول"), value: `${detail.companyTotals.find((v) => v.companyId === company.id)?.receipt ?? "—"} ${t("SAR", "ر.س")}` }]} />

@@ -46,13 +46,17 @@ export function EmployeeProfilePrint({ id, onClose }: { id: string; onClose: () 
   async function print() {
     const layout = root.current?.querySelector("[data-employee-profile]");
     if (!layout) { setError("PRINT_FAILED"); return; }
-    try {
-      await Promise.all(Array.from(layout.querySelectorAll("img")).map((image) => image.decode()));
-    } catch (cause) {
-      console.error("Could not load profile images:", cause);
-      if (active.current) setError("IMAGE_FAILED");
-      return;
-    }
+    const images = Array.from(layout.querySelectorAll("img"));
+    await Promise.all(
+      images.map((image) => {
+        if (!image.getAttribute("src")) return Promise.resolve();
+        image.loading = "eager";
+        return Promise.race([
+          image.decode().catch(() => undefined),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
+      })
+    );
     if (!active.current) return;
     setDialogOpen(false);
     try { exportToPdf({ target: layout, onClose }); }
@@ -65,6 +69,10 @@ export function EmployeeProfilePrint({ id, onClose }: { id: string; onClose: () 
 
   const employee = data?.employee;
   const display = (value: string | null | undefined) => value || "—";
+  const formatMoney = (value: string | number) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : String(value);
+  };
   const date = (value: string | null | undefined) => value ? value.slice(0, 10) : "—";
   const name = (value: { nameEn: string; nameAr: string } | null) => value ? (ar ? value.nameAr : value.nameEn) : "—";
   const fields: Row[] = employee ? [
@@ -122,11 +130,11 @@ export function EmployeeProfilePrint({ id, onClose }: { id: string; onClose: () 
           ])}
           {selection.address && card(t("Home address", "العنوان المنزلي"), addressRows)}
           {selection.salary && card(t("Salary & allowances", "تفاصيل الراتب"), [
-            { label: t("Basic salary", "الراتب الأساسي"), value: `${employee.basicSalary} SAR` },
-            { label: t("Housing allowance", "بدل السكن"), value: `${employee.housingAllowance} SAR` },
-            { label: t("Transport allowance", "بدل النقل"), value: `${employee.transportAllowance} SAR` },
-            { label: t("Other allowances", "البدلات الأخرى"), value: `${employee.otherAllowances} SAR` },
-            { label: t("Gross salary", "إجمالي الراتب"), value: `${employee.grossSalary} SAR` },
+            { label: t("Basic salary", "الراتب الأساسي"), value: `${formatMoney(employee.basicSalary)} ${t("SAR", "ر.س")}` },
+            { label: t("Housing allowance", "بدل السكن"), value: `${formatMoney(employee.housingAllowance)} ${t("SAR", "ر.س")}` },
+            { label: t("Transport allowance", "بدل النقل"), value: `${formatMoney(employee.transportAllowance)} ${t("SAR", "ر.س")}` },
+            { label: t("Other allowances", "البدلات الأخرى"), value: `${formatMoney(employee.otherAllowances)} ${t("SAR", "ر.س")}` },
+            { label: t("Gross salary", "إجمالي الراتب"), value: `${formatMoney(employee.grossSalary)} ${t("SAR", "ر.س")}` },
             { label: t("GOSI applicable", "خاضع للتأمينات"), value: employee.gosiApplicable ? t("Yes", "نعم") : t("No", "لا") },
           ])}
           {selection.bank && card(t("Bank & payment", "البنك وطريقة الدفع"), [

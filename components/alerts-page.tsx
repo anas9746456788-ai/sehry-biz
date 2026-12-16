@@ -96,7 +96,10 @@ export function AlertsPage() {
       <button type="button" className={`${buttonClass} ${tab==="operational"? "border-brand-gold":""}`} aria-pressed={tab==="operational"} onClick={()=>setTab("operational")}>{t("Operational & Financial","تشغيلي ومالي")}</button>
     </nav>
     {tab==="operational" ? <section>
-      <h1 className="mb-4 text-2xl font-bold">{t("Operational & Financial Alerts","تنبيهات التشغيل والمالية")}</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{t("Operational & Financial Alerts","تنبيهات التشغيل والمالية")}</h1>
+        <button type="button" className={buttonClass} onClick={print}>{t("Print A4", "طباعة A4")}</button>
+      </div>
       <div className="overflow-x-auto rounded-xl border border-border bg-surface">
         <table className="w-full text-sm"><thead><tr><th className="p-3 text-start">{t("Priority","الأولوية")}</th><th className="p-3 text-start">{t("Alert","تنبيه")}</th><th className="p-3 text-start">{t("Detail","التفاصيل")}</th><th className="p-3" /></tr></thead>
         <tbody>{operational.map((alert)=><tr key={alert.id} className="border-t border-border"><td className="p-3">{ar?(alert.priority==="Critical"?"عاجل":alert.priority==="Pending"?"معلق":"يتطلب مراجعة"):alert.priority}</td><td className="p-3">{ar?alert.titleAr:alert.titleEn}</td><td className="p-3">{ar?alert.detailAr:alert.detailEn}</td><td className="p-3 print:hidden"><Link className="underline" href={alert.detailUrl}>{t("Open","فتح")}</Link></td></tr>)}

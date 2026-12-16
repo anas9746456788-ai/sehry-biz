@@ -314,12 +314,16 @@ export function PayrollPage() {
         {[row.grossSalary, row.totalDeductions, row.netSalary].map((value, index) => <td key={index} className="border-b border-border p-2 text-end tabular-nums">{value}</td>)}</tr>)}</tbody></table></div>}
     </div>
     <div className="rounded-xl border border-border bg-surface p-4"><h2 className="text-lg font-bold">{t("Payroll runs", "مسيرات الرواتب")}</h2>
-      <div className="mt-3 space-y-2">{runs.map((run) => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-        <span>{ar ? run.company.nameAr : run.company.nameEn} · {run.payMonth.slice(0, 7)} · {t("Payment date", "تاريخ الدفع")}: {run.payDate.slice(0, 10)} · {run._count.salarySlips} {t("employees", "موظف")} · {run.status === "DRAFT" ? t("Draft", "مسودة") : t("Approved", "معتمد")}</span>
-        <div className="flex gap-2"><button type="button" className={buttonClass} disabled={busy} onClick={() => void loadDetail(run.id)}>{t("View", "عرض")}</button>
-          {isAdmin && run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void approveDraft(run.id)}>{t("Approve", "اعتماد")}</button>}
-          {run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void deleteDraft(run.id)}>{t("Delete", "حذف")}</button>}</div>
-      </div>)}</div>
+      {runs.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">{t("No payroll runs yet. Select a company above to prepare a draft.", "لا توجد مسيرات رواتب بعد. اختر شركة أعلاه لإعداد مسودة.")}</p>
+      ) : (
+        <div className="mt-3 space-y-2">{runs.map((run) => <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+          <span>{ar ? run.company.nameAr : run.company.nameEn} · {run.payMonth.slice(0, 7)} · {t("Payment date", "تاريخ الدفع")}: {run.payDate.slice(0, 10)} · {run._count.salarySlips} {t("employees", "موظف")} · {run.status === "DRAFT" ? t("Draft", "مسودة") : t("Approved", "معتمد")}</span>
+          <div className="flex gap-2"><button type="button" className={buttonClass} disabled={busy} onClick={() => void loadDetail(run.id)}>{t("View", "عرض")}</button>
+            {isAdmin && run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void approveDraft(run.id)}>{t("Approve", "اعتماد")}</button>}
+            {run.status === "DRAFT" && <button type="button" className={buttonClass} disabled={busy} onClick={() => void deleteDraft(run.id)}>{t("Delete", "حذف")}</button>}</div>
+        </div>)}</div>
+      )}
     </div>
     {detail && <div className="rounded-xl border border-border bg-surface p-4"><div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-bold">{detail.status === "DRAFT" ? t("Draft details", "تفاصيل المسودة") : t("Payroll details", "تفاصيل الرواتب")}</h2>
@@ -370,14 +374,18 @@ export function PayrollPage() {
           [t("Net salary", "صافي الراتب"), slip.netSalary],
           [t("Remaining advance", "المتبقي من السلفة"), slip.remainingAdvanceSnapshot],
         ];
+        const formatMoney = (value: string) => {
+          const parsed = Number(value);
+          return Number.isFinite(parsed) ? parsed.toFixed(2) : value;
+        };
         return <div key={slip.id} style={index ? { breakBefore: "page" } : undefined}>
           <PrintLayout company={detail.company} title={detail.status === "DRAFT" ? t("Draft salary slip", "مسودة مسير الراتب") : t("Salary slip", "مسير الراتب")} subtitle={detail.payMonth.slice(0, 7)} reference={slip.slipNo}
             signatureLabels={[t("Prepared by", "أعده"), t("Employee signature", "توقيع الموظف"), t("Approved by", "اعتمده")]}>
             <p className="mb-3 font-bold">{slip.employee.empCode} — {slip.employee.nameEn} / {slip.employee.nameAr}</p>
-            <p className="mb-2 text-sm">{t("Payment date", "تاريخ الدفع")}: {detail.payDate.slice(0, 10)} · {t("Payment method", "طريقة الدفع")}: {slip.paymentMethod === "WPS_BANK" ? t("WPS bank", "البنك - حماية الأجور") : slip.paymentMethod === "CASH" ? t("Cash", "نقدًا") : slip.paymentMethod}</p>
+            <p className="mb-2 text-sm">{t("Payment date", "تاريخ الدفع")}: <span dir="ltr" className="inline-block">{detail.payDate.slice(0, 10)}</span> · {t("Payment method", "طريقة الدفع")}: {slip.paymentMethod === "WPS_BANK" ? t("WPS bank", "البنك - حماية الأجور") : slip.paymentMethod === "CASH" ? t("Cash", "نقدًا") : slip.paymentMethod}</p>
             <table><thead><tr><th>{t("Details", "التفاصيل")}</th><th data-print-numeric="">{t("Amount", "المبلغ")}</th></tr></thead>
               <tbody>{values.map(([label, amount]) => <tr key={label}><td className="border-b border-slate-200 py-1">{label}</td>
-              <td className="border-b border-slate-200 py-1" data-print-numeric="">{amount} SAR</td></tr>)}</tbody></table>
+              <td className="border-b border-slate-200 py-1" data-print-numeric=""><span dir="ltr">{formatMoney(amount)}</span> {t("SAR", "ر.س")}</td></tr>)}</tbody></table>
             <div className="mt-4 text-sm"><p dir="ltr">{slip.amountInWordsEn ?? words.en}</p><p dir="rtl">{slip.amountInWordsAr ?? words.ar}</p></div>
             <div className="mt-4 h-20 w-28 border border-slate-400 p-2 text-xs">{t("Fingerprint", "بصمة الموظف")}</div>
             <p className="mt-2 text-xs">{detail.status === "DRAFT" ? t("Draft — not proof of payment", "مسودة — لا تثبت الدفع") : t("Not proof of payment", "لا يثبت الدفع")}</p>
