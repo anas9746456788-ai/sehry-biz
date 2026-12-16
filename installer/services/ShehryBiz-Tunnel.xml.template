@@ -1,0 +1,22 @@
+<service>
+  <id>ShehryBiz-Tunnel</id>
+  <name>Shehry Biz Cloudflare Tunnel</name>
+  <description>Cloudflare Tunnel connector for Shehry Biz ERP (loads TUNNEL_TOKEN from ACL-restricted .env without exposing it on the command line).</description>
+  <executable>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</executable>
+  <arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{{INSTALL_DIR}}\services\run-tunnel.ps1" -InstallDir "{{INSTALL_DIR}}" -DataDir "{{DATA_DIR}}"</arguments>
+  <workingdirectory>{{INSTALL_DIR}}\services</workingdirectory>
+  <startmode>Manual</startmode>
+  <depend>ShehryBiz-App</depend>
+  <stoptimeout>15 sec</stoptimeout>
+  <logpath>{{DATA_DIR}}\logs\tunnel</logpath>
+  <log mode="roll-by-size-time">
+    <sizeThreshold>10240</sizeThreshold>
+    <pattern>yyyyMMdd</pattern>
+    <autoRollAtTime>00:00:00</autoRollAtTime>
+    <keepFiles>14</keepFiles>
+  </log>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 day</resetfailure>
+</service>

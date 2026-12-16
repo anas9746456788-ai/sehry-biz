@@ -1,0 +1,23 @@
+<service>
+  <id>ShehryBiz-App</id>
+  <name>Shehry Biz ERP Application</name>
+  <description>Shehry Biz ERP Next.js standalone server (runs bundled Node.js 22 with explicit .env loading).</description>
+  <executable>{{INSTALL_DIR}}\runtime\node\node.exe</executable>
+  <arguments>--env-file="{{DATA_DIR}}\.env" "{{INSTALL_DIR}}\app\server.js"</arguments>
+  <workingdirectory>{{INSTALL_DIR}}\app</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>ShehryBiz-DB</depend>
+  <env name="NEXT_TELEMETRY_DISABLED" value="1" />
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>{{DATA_DIR}}\logs\app</logpath>
+  <log mode="roll-by-size-time">
+    <sizeThreshold>10240</sizeThreshold>
+    <pattern>yyyyMMdd</pattern>
+    <autoRollAtTime>00:00:00</autoRollAtTime>
+    <keepFiles>14</keepFiles>
+  </log>
+  <onfailure action="restart" delay="5 sec" />
+  <onfailure action="restart" delay="15 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <resetfailure>1 day</resetfailure>
+</service>

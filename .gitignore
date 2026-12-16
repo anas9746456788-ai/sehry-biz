@@ -50,3 +50,8 @@ next-env.d.ts
 *.log
 /backups/
 shehry-restore-drill/
+
+# Windows installer build cache, staging directory, and compiled setup binaries
+/installer/.cache/
+/installer/.stage/
+/installer/output/
